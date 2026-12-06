@@ -1,6 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
+import {
+  motion,
+  useMotionTemplate,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from "motion/react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { SignIn, SignUp } from "./Forms";
@@ -31,6 +38,41 @@ export default function AuthCard() {
   const mode = useRef<Mode>("signin");
   const busy = useRef(false);
   const [scale, setScale] = useState(1);
+  const reduced = useReducedMotion();
+
+  // Pointer-driven 3D parallax & specular card shine
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const sx = useSpring(mx, { stiffness: 160, damping: 22, mass: 0.5 });
+  const sy = useSpring(my, { stiffness: 160, damping: 22, mass: 0.5 });
+  const rotateY = useTransform(sx, [-0.5, 0.5], [-6, 6]);
+  const rotateX = useTransform(sy, [-0.5, 0.5], [6, -6]);
+  const shineX = useTransform(sx, [-0.5, 0.5], ["12%", "88%"]);
+  const shineY = useTransform(sy, [-0.5, 0.5], ["12%", "88%"]);
+  const shineBg = useMotionTemplate`radial-gradient(360px circle at ${shineX} ${shineY}, rgba(186, 230, 253, 0.16), rgba(56, 189, 248, 0.05) 42%, transparent 72%)`;
+
+  useEffect(() => {
+    if (reduced) return;
+    const onMove = (e: PointerEvent) => {
+      const el = root.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const nx = Math.max(-0.5, Math.min(0.5, (e.clientX - r.left) / r.width - 0.5));
+      const ny = Math.max(-0.5, Math.min(0.5, (e.clientY - r.top) / r.height - 0.5));
+      mx.set(nx);
+      my.set(ny);
+    };
+    const onLeave = () => {
+      mx.set(0);
+      my.set(0);
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("pointerleave", onLeave);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerleave", onLeave);
+    };
+  }, [mx, my, reduced]);
 
   useEffect(() => {
     const MAX_SCALE = 1.28;
@@ -110,17 +152,82 @@ export default function AuthCard() {
           initial={{ opacity: 0, y: 14, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+          style={
+            reduced
+              ? undefined
+              : {
+                  transformPerspective: 1100,
+                  rotateX,
+                  rotateY,
+                  transformStyle: "preserve-3d",
+                }
+          }
           className="h-full w-full"
         >
           <div ref={root} className="relative h-full w-full" style={{ filter: "drop-shadow(0 30px 60px rgba(0,0,0,.55))" }}>
           {/* glass body */}
           <div className="glass absolute inset-0 overflow-hidden" style={clip(cardPath)}>
             <div className="absolute inset-0" style={{ background: "radial-gradient(120% 80% at 100% 55%, rgba(14,116,184,.28), transparent 60%), radial-gradient(80% 50% at 0% 0%, rgba(125,211,252,.10), transparent 70%)" }} />
+            {!reduced && (
+              <motion.div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{ background: shineBg }}
+              />
+            )}
+            {!reduced && (
+              <motion.div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-12 bottom-[-48px] w-28 -skew-x-[18deg]"
+                style={{
+                  left: 0,
+                  background:
+                    "linear-gradient(90deg, transparent, rgba(186, 230, 253, 0.12), transparent)",
+                }}
+                initial={{ x: -160, opacity: 0 }}
+                animate={{
+                  x: [-160, W + 160],
+                  opacity: [0, 0.9, 0],
+                }}
+                transition={{
+                  duration: 2.1,
+                  repeat: Infinity,
+                  repeatDelay: 4.5,
+                  ease: "easeInOut",
+                }}
+              />
+            )}
             <div className="sweep absolute -top-10 bottom-[-40px] w-24 -skew-x-[18deg] opacity-0" style={{ left: 0, background: "linear-gradient(90deg,transparent,rgba(186,230,253,.16),transparent)" }} />
           </div>
           <svg width={W} height={H} className="pointer-events-none absolute inset-0 overflow-visible">
-            <defs><linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2={H}><stop offset="0" stopColor="#bae6fd" stopOpacity=".6" /><stop offset=".45" stopColor="#7dd3fc" stopOpacity=".16" /><stop offset="1" stopColor="#bae6fd" stopOpacity=".6" /></linearGradient></defs>
+            <defs>
+              <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2={H}>
+                <stop offset="0" stopColor="#bae6fd" stopOpacity=".6" />
+                <stop offset=".45" stopColor="#7dd3fc" stopOpacity=".16" />
+                <stop offset="1" stopColor="#bae6fd" stopOpacity=".6" />
+              </linearGradient>
+              <linearGradient id="edge-beam" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2={H}>
+                <stop offset="0" stopColor="#e0f2fe" stopOpacity=".95" />
+                <stop offset=".5" stopColor="#38bdf8" stopOpacity=".95" />
+                <stop offset="1" stopColor="#bae6fd" stopOpacity=".95" />
+              </linearGradient>
+            </defs>
             <path d={cardPath} fill="none" stroke="url(#edge)" strokeWidth="1.2" />
+            {!reduced && (
+              <motion.path
+                d={cardPath}
+                pathLength={1}
+                fill="none"
+                stroke="url(#edge-beam)"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeDasharray="0.22 0.78"
+                initial={{ strokeDashoffset: 0 }}
+                animate={{ strokeDashoffset: -1 }}
+                transition={{ duration: 4.5, repeat: Infinity, ease: "linear" }}
+                style={{ filter: "drop-shadow(0 0 6px rgba(56, 189, 248, 0.75))" }}
+              />
+            )}
           </svg>
 
           <Shard id="sh-tl" style={{ left: 0, top: 0 }} />

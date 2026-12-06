@@ -425,3 +425,9 @@ alter table version_approvals  enable row level security;
 alter table version_feedback   enable row level security;
 alter table approval_log       enable row level security;
 alter table project_events     enable row level security;
+
+-- Grant full privileges on public schema objects to service_role
+grant usage on schema public to service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;

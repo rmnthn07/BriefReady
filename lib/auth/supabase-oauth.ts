@@ -48,8 +48,12 @@ export function createSupabaseOAuthClient(request: NextRequest) {
 
 /**
  * Resolves the canonical origin for OAuth callback redirects.
+ * In development, always match request.nextUrl.origin so PKCE cookies stay on the same host/port.
  */
 export function getAppBaseUrl(request: NextRequest): string {
+  if (process.env.NODE_ENV !== 'production') {
+    return request.nextUrl.origin;
+  }
   const configured = process.env.APP_BASE_URL?.trim();
   if (configured) {
     return configured.replace(/\/+$/, '');
