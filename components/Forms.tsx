@@ -1,7 +1,17 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { Mail, Lock, User, Eye, EyeOff, ArrowRight } from "lucide-react";
+
+const OAUTH_ERRORS: Record<string, string> = {
+  google_cancelled: "Google sign-in was cancelled.",
+  google_init_failed: "Could not start Google sign-in.",
+  google_not_configured: "Google sign-in is not configured on the server yet.",
+  google_exchange_failed: "Could not verify your Google session. Please try again.",
+  google_callback_failed: "Could not complete Google sign-in. Please try again.",
+  account_disabled: "This builder account is deactivated.",
+};
 
 function GoogleIcon() {
   return (
@@ -32,12 +42,18 @@ function Field({
   type = "text",
   placeholder,
   autoComplete,
+  value,
+  onChange,
+  required = true,
 }: {
   icon: typeof Mail;
   label: string;
   type?: string;
   placeholder: string;
   autoComplete?: string;
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
 }) {
   const id = useId();
   const [focus, setFocus] = useState(false);
@@ -78,6 +94,9 @@ function Field({
           type={isPw && show ? "text" : type}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
           onFocus={() => setFocus(true)}
           onBlur={() => setFocus(false)}
           className="h-full min-w-0 flex-1 bg-transparent pl-2.5 pr-3 text-[13.5px] text-[#f1f6fc] outline-none placeholder:text-[#9bb7d4]/50"
@@ -108,21 +127,28 @@ function Field({
   );
 }
 
-function Check({ children }: { children: React.ReactNode }) {
-  const [on, setOn] = useState(true);
+function Check({
+  checked,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  children: React.ReactNode;
+}) {
   return (
     <button
       type="button"
       role="checkbox"
-      aria-checked={on}
-      onClick={() => setOn(!on)}
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
       className="flex items-center gap-2 rounded text-[12.5px] text-[#b4cce4] transition-colors hover:text-[#f1f6fc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
     >
       <motion.span
         className="grid h-4 w-4 shrink-0 place-items-center rounded-[4px] border"
         animate={{
-          backgroundColor: on ? "#38bdf8" : "rgba(255,255,255,0)",
-          borderColor: on ? "#38bdf8" : "rgba(186, 230, 253, 0.35)",
+          backgroundColor: checked ? "#38bdf8" : "rgba(255,255,255,0)",
+          borderColor: checked ? "#38bdf8" : "rgba(186, 230, 253, 0.35)",
         }}
         whileTap={{ scale: 0.88 }}
       >
@@ -137,7 +163,7 @@ function Check({ children }: { children: React.ReactNode }) {
             initial={false}
             pathLength={1}
             strokeDasharray="1 1"
-            animate={{ strokeDashoffset: on ? 0 : 1 }}
+            animate={{ strokeDashoffset: checked ? 0 : 1 }}
             transition={{ duration: 0.2 }}
           />
         </svg>
@@ -147,18 +173,29 @@ function Check({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Submit({ children }: { children: React.ReactNode }) {
+function Submit({
+  disabled,
+  children,
+}: {
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <motion.button
       data-reveal
       type="submit"
-      className="btn-primary group flex h-[42px] w-full items-center justify-center gap-2 rounded-lg text-[13.5px] font-semibold tracking-[-0.01em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08101e]"
-      whileHover={{
-        y: -1,
-        boxShadow:
-          "0 14px 28px -6px rgba(14, 165, 233, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.5)",
-      }}
-      whileTap={{ scale: 0.985 }}
+      disabled={disabled}
+      className="btn-primary group flex h-[42px] w-full items-center justify-center gap-2 rounded-lg text-[13.5px] font-semibold tracking-[-0.01em] disabled:cursor-not-allowed disabled:opacity-65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08101e]"
+      whileHover={
+        disabled
+          ? undefined
+          : {
+              y: -1,
+              boxShadow:
+                "0 14px 28px -6px rgba(14, 165, 233, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.5)",
+            }
+      }
+      whileTap={disabled ? undefined : { scale: 0.985 }}
     >
       {children}
       <ArrowRight
@@ -181,22 +218,42 @@ function OrDivider() {
   );
 }
 
-function GoogleButton({ label = "Continue with Google" }: { label?: string }) {
+function GoogleButton({
+  disabled,
+  onClick,
+}: {
+  disabled?: boolean;
+  onClick: () => void;
+}) {
   return (
     <motion.button
       data-reveal
       type="button"
-      className="flex h-[42px] w-full items-center justify-center gap-2.5 rounded-lg border border-white/[0.14] bg-white/[0.05] text-[13.5px] font-medium text-[#f1f6fc] transition-colors hover:border-white/[0.24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08101e]"
-      whileHover={{ y: -1, backgroundColor: "rgba(255, 255, 255, 0.1)" }}
-      whileTap={{ scale: 0.985 }}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-[42px] w-full items-center justify-center gap-2.5 rounded-lg border border-white/[0.14] bg-white/[0.05] text-[13.5px] font-medium text-[#f1f6fc] transition-colors hover:border-white/[0.24] disabled:cursor-not-allowed disabled:opacity-65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#08101e]"
+      whileHover={
+        disabled
+          ? undefined
+          : { y: -1, backgroundColor: "rgba(255, 255, 255, 0.1)" }
+      }
+      whileTap={disabled ? undefined : { scale: 0.985 }}
     >
       <GoogleIcon />
-      <span>{label}</span>
+      <span>Continue with Google</span>
     </motion.button>
   );
 }
 
-function Header({ title, subtitle }: { title: string; subtitle: string }) {
+function Header({
+  title,
+  subtitle,
+  error,
+}: {
+  title: string;
+  subtitle: string;
+  error: string | null;
+}) {
   return (
     <div className="pl-14 pr-2">
       <h1
@@ -205,12 +262,18 @@ function Header({ title, subtitle }: { title: string; subtitle: string }) {
       >
         {title}
       </h1>
-      <p
-        data-reveal
-        className="mt-1 text-[13px] leading-snug text-[#9bb7d4]"
-      >
-        {subtitle}
-      </p>
+      {error ? (
+        <p
+          role="alert"
+          className="mt-1.5 rounded-md border border-rose-400/35 bg-rose-500/15 px-2.5 py-1 text-[12px] font-medium leading-snug text-rose-200"
+        >
+          {error}
+        </p>
+      ) : (
+        <p data-reveal className="mt-1 text-[13px] leading-snug text-[#9bb7d4]">
+          {subtitle}
+        </p>
+      )}
     </div>
   );
 }
@@ -242,15 +305,66 @@ function Foot({
 }
 
 export function SignIn({ onSwap }: { onSwap: () => void }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const code = searchParams.get("error");
+    if (code && OAUTH_ERRORS[code]) {
+      setError(OAUTH_ERRORS[code]);
+    }
+  }, [searchParams]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, rememberMe }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+
+      if (!res.ok) {
+        setError(data.error ?? "Invalid email or password.");
+        setBusy(false);
+        return;
+      }
+
+      router.push("/");
+      router.refresh();
+    } catch {
+      setError("Network error. Please try again.");
+      setBusy(false);
+    }
+  }
+
+  function handleGoogle() {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    window.location.assign("/api/auth/google");
+  }
+
   return (
     <form
       data-form="signin"
-      onSubmit={(e) => e.preventDefault()}
+      onSubmit={handleSubmit}
       className="absolute inset-0 flex flex-col justify-between px-10 pb-8 pt-7"
     >
       <Header
         title="Welcome back"
         subtitle="Sign in to your BriefReady builder workspace."
+        error={error}
       />
 
       <div className="flex flex-col gap-3.5">
@@ -260,6 +374,8 @@ export function SignIn({ onSwap }: { onSwap: () => void }) {
           type="email"
           placeholder="builder@studio.com"
           autoComplete="email"
+          value={email}
+          onChange={setEmail}
         />
         <Field
           icon={Lock}
@@ -267,20 +383,30 @@ export function SignIn({ onSwap }: { onSwap: () => void }) {
           type="password"
           placeholder="Enter your password"
           autoComplete="current-password"
+          value={password}
+          onChange={setPassword}
         />
         <div data-reveal className="flex items-center justify-between pt-0.5">
-          <Check>Keep me signed in</Check>
+          <Check checked={rememberMe} onChange={setRememberMe}>
+            Keep me signed in
+          </Check>
           <a
             href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              setError("Contact your workspace admin to reset your password.");
+            }}
             className="rounded text-[12.5px] text-[#9bb7d4] transition-colors hover:text-[#f1f6fc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
           >
             Forgot password?
           </a>
         </div>
         <div className="flex flex-col gap-2.5 pt-1">
-          <Submit>Sign In</Submit>
+          <Submit disabled={busy}>
+            {busy ? "Signing In..." : "Sign In"}
+          </Submit>
           <OrDivider />
-          <GoogleButton />
+          <GoogleButton disabled={busy} onClick={handleGoogle} />
         </div>
       </div>
 
@@ -290,15 +416,74 @@ export function SignIn({ onSwap }: { onSwap: () => void }) {
 }
 
 export function SignUp({ onSwap }: { onSwap: () => void }) {
+  const router = useRouter();
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setError(null);
+
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          displayName,
+          email,
+          password,
+          confirmPassword,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+
+      if (!res.ok) {
+        setError(data.error ?? "Unable to create account.");
+        setBusy(false);
+        return;
+      }
+
+      router.push("/");
+      router.refresh();
+    } catch {
+      setError("Network error. Please try again.");
+      setBusy(false);
+    }
+  }
+
+  function handleGoogle() {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    window.location.assign("/api/auth/google");
+  }
+
   return (
     <form
       data-form="signup"
-      onSubmit={(e) => e.preventDefault()}
+      onSubmit={handleSubmit}
       className="absolute inset-0 flex flex-col justify-between px-10 pb-8 pt-7"
     >
       <Header
         title="Create account"
         subtitle="Set up your BriefReady builder workspace."
+        error={error}
       />
 
       <div className="flex flex-col gap-3">
@@ -307,6 +492,8 @@ export function SignUp({ onSwap }: { onSwap: () => void }) {
           label="Display Name"
           placeholder="Alex Mehta"
           autoComplete="name"
+          value={displayName}
+          onChange={setDisplayName}
         />
         <Field
           icon={Mail}
@@ -314,6 +501,8 @@ export function SignUp({ onSwap }: { onSwap: () => void }) {
           type="email"
           placeholder="builder@studio.com"
           autoComplete="email"
+          value={email}
+          onChange={setEmail}
         />
         <div className="grid grid-cols-2 gap-3">
           <Field
@@ -322,6 +511,8 @@ export function SignUp({ onSwap }: { onSwap: () => void }) {
             type="password"
             placeholder="Min. 8 chars"
             autoComplete="new-password"
+            value={password}
+            onChange={setPassword}
           />
           <Field
             icon={Lock}
@@ -329,12 +520,16 @@ export function SignUp({ onSwap }: { onSwap: () => void }) {
             type="password"
             placeholder="Repeat password"
             autoComplete="new-password"
+            value={confirmPassword}
+            onChange={setConfirmPassword}
           />
         </div>
         <div className="flex flex-col gap-2.5 pt-1">
-          <Submit>Create Account</Submit>
+          <Submit disabled={busy}>
+            {busy ? "Creating Account..." : "Create Account"}
+          </Submit>
           <OrDivider />
-          <GoogleButton />
+          <GoogleButton disabled={busy} onClick={handleGoogle} />
         </div>
       </div>
 
