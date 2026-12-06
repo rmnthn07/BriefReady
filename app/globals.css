@@ -2,15 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  color-scheme: dark;
-}
-
 html,
 body {
-  background: #02050a;
-  color: #f1f6fc;
+  background: #dcdbd7;
+  color: #141414;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 ::selection {
@@ -18,6 +15,7 @@ body {
   color: #f8fafc;
 }
 
+/* Login card glass & CTA */
 .glass {
   backdrop-filter: blur(18px) saturate(1.35);
   -webkit-backdrop-filter: blur(18px) saturate(1.35);
@@ -37,7 +35,44 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.42);
 }
 
+/* Everything that GSAP reveals starts hidden (no flash before JS runs). */
+[data-r],
+[data-s] {
+  opacity: 0;
+}
+
+/* Intro background: dark forest radial glow */
+.bg-intro {
+  background: radial-gradient(
+    circle at 50% 50%,
+    #3a5040 0%,
+    #2c4033 22%,
+    #22322a 48%,
+    #1b261f 78%
+  );
+}
+
+.stripe-bar {
+  background: repeating-linear-gradient(
+    135deg,
+    #2f5d45 0 4px,
+    #3d7357 4px 8px
+  );
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #c9c8c3;
+  border-radius: 8px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  [data-r],
+  [data-s] {
+    opacity: 1;
+  }
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
