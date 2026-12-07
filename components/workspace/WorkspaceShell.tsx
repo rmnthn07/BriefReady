@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
@@ -11,8 +11,28 @@ import {
   Sparkles,
 } from "lucide-react";
 import Card from "@/components/ui/Card";
+import {
+  findRanges,
+  type HighlightInputItem,
+} from "@/lib/highlight/findRanges";
 import type { ProjectStatus, WorkspaceProjectBundle } from "@/lib/db";
 import { cn } from "@/lib/cn";
+
+function formatPastedDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
 
 export type WorkspaceTab =
   | "brief"
@@ -65,6 +85,25 @@ export default function WorkspaceShell({
   const pathname = usePathname();
   const [tab, setTab] = useState<WorkspaceTab>(initialTab);
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("brief");
+
+  const highlightResult = useMemo(() => {
+    if (!bundle) return { segments: [], unmatchedIds: [] };
+    const items: HighlightInputItem[] = [];
+    for (const r of bundle.requirements) {
+      if (
+        (r.category === "confirmed" || r.category === "unclear") &&
+        r.evidence_source === "original" &&
+        r.evidence_quote
+      ) {
+        items.push({
+          requirementId: r.id,
+          quote: r.evidence_quote,
+          category: r.category,
+        });
+      }
+    }
+    return findRanges(bundle.project.original_request, items);
+  }, [bundle]);
 
   function handleTabChange(next: WorkspaceTab) {
     setTab(next);
@@ -211,7 +250,7 @@ export default function WorkspaceShell({
             mobilePanel === "request" ? "flex" : "hidden md:flex"
           )}
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-4">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-5 py-4">
             <div className="flex items-center gap-2">
               <Lock size={14} className="text-muted" />
               <span className="text-[14px] font-semibold text-ink">
@@ -221,12 +260,81 @@ export default function WorkspaceShell({
                 Read-only
               </span>
             </div>
+
+            <div className="flex items-center gap-3 text-[11px] text-muted">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[#86bd96]" />
+                Confirmed
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-sand" />
+                Unclear
+              </span>
+            </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            <div className="rounded-2xl border border-dashed border-line bg-tray/40 p-5 text-[12px] text-muted">
-              Original request evidence view will be added in Part 2.
+            <div className="rounded-2xl bg-tray/70 p-5 text-[15px] leading-[1.75] text-ink whitespace-pre-wrap">
+              {highlightResult.segments.map((seg, idx) => {
+                if (seg.category === "confirmed") {
+                  return (
+                    <span
+                      key={idx}
+                      data-req-ids={seg.requirementIds.join(",")}
+                      className="rounded-[5px] bg-[#dff0e4] px-1 py-0.5 text-ink"
+                    >
+                      {seg.text}
+                    </span>
+                  );
+                }
+                if (seg.category === "unclear") {
+                  return (
+                    <span
+                      key={idx}
+                      data-req-ids={seg.requirementIds.join(",")}
+                      className="rounded-[5px] bg-sand/60 px-1 py-0.5 text-ink"
+                    >
+                      {seg.text}
+                    </span>
+                  );
+                }
+                return <span key={idx}>{seg.text}</span>;
+              })}
             </div>
+
+            <p className="mt-3 text-[11px] text-muted">
+              Pasted {formatPastedDate(project.created_at)} ·{" "}
+              {countWords(project.original_request)} words
+            </p>
+
+            {project.vague_terms.length > 0 ? (
+              <div className="mt-5">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  Vague terms
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {project.vague_terms.map((term) => (
+                    <span
+                      key={term}
+                      className="rounded-full bg-tray px-2.5 py-1 text-[11px] text-ink"
+                    >
+                      {term}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {project.decisions.length > 0 ? (
+              <div className="mt-5">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  Open decisions
+                </div>
+                <p className="mt-1.5 text-[12px] text-muted">
+                  {project.decisions.join(" · ")}
+                </p>
+              </div>
+            ) : null}
           </div>
         </Card>
 
