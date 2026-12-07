@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, CheckCircle2, Send } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { AlertCircle, CheckCircle2, Clock, Send } from 'lucide-react';
 import Card from '@/components/ui/Card';
-import type { AnswerType } from '@/lib/db/types';
+import type { AnswerType, ProjectStatus } from '@/lib/db/types';
 import { cn } from '@/lib/cn';
 
 export interface PublicQuestionDTO {
@@ -21,9 +22,22 @@ export interface PublicRoundDTO {
   questions: PublicQuestionDTO[];
 }
 
+export interface PublicAnsweredRoundDTO {
+  round_no: number;
+  answered_at: string | null;
+  items: Array<{
+    question: string;
+    answerText: string | null;
+    selectedOptions: string[];
+    referenceUrls: string[];
+  }>;
+  extraNote: string | null;
+}
+
 export interface PublicBriefDTO {
   version: number;
   status: string;
+  noteToClient: string | null;
   title: string;
   summary: string | null;
   sections: Array<{
@@ -35,16 +49,82 @@ export interface PublicBriefDTO {
 interface ClientPortalViewProps {
   token: string;
   projectName: string;
+  projectOverview: string | null;
+  projectStatus: ProjectStatus;
   sentRound: PublicRoundDTO | null;
+  latestAnsweredRound: PublicAnsweredRoundDTO | null;
+  activeItems: string[];
+  outOfScopeItems: string[];
   brief: PublicBriefDTO | null;
+}
+
+const STATUS_BADGE: Record<ProjectStatus, string> = {
+  draft: 'In progress',
+  clarifying: 'Awaiting answers',
+  reconciling: 'Reviewing your answers',
+  updated: 'Brief updated',
+  finalised: 'Finalised',
+};
+
+function getActivityMessage(
+  status: ProjectStatus,
+  brief: PublicBriefDTO | null
+): { title: string; body: string } {
+  if (brief) {
+    if (brief.status === 'final') {
+      return {
+        title: `Final brief approved (v${brief.version})`,
+        body: 'Both you and the builder have approved this project brief.',
+      };
+    }
+    if (brief.status === 'awaiting_client') {
+      return {
+        title: `Final brief ready for review (v${brief.version})`,
+        body: 'The builder has approved this version and shared it with you.',
+      };
+    }
+    return {
+      title: `Brief draft shared (v${brief.version})`,
+      body: 'The builder shared this draft for your review.',
+    };
+  }
+
+  switch (status) {
+    case 'reconciling':
+      return {
+        title: 'Builder is reviewing your answers',
+        body: 'Your responses have been received. The builder is reconciling them into the project brief.',
+      };
+    case 'updated':
+      return {
+        title: 'Project brief updated',
+        body: 'Your feedback has been applied to the brief. The builder is preparing the final draft.',
+      };
+    case 'finalised':
+      return {
+        title: 'Project brief finalised',
+        body: 'The final project brief has been completed.',
+      };
+    default:
+      return {
+        title: 'Builder is reviewing the project',
+        body: 'No action is needed from you right now. New questions or the final brief will appear here.',
+      };
+  }
 }
 
 export function ClientPortalView({
   token,
   projectName,
+  projectOverview,
+  projectStatus,
   sentRound,
+  latestAnsweredRound,
+  activeItems,
+  outOfScopeItems,
   brief,
 }: ClientPortalViewProps) {
+  const router = useRouter();
   const [answers, setAnswers] = useState<
     Record<string, { answerText: string; selectedOptions: string[]; urlsText: string }>
   >({});
@@ -112,6 +192,7 @@ export function ClientPortalView({
       }
 
       setSubmitted(true);
+      router.refresh();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to submit your answers.'
@@ -120,6 +201,8 @@ export function ClientPortalView({
       setSubmitting(false);
     }
   }
+
+  const activity = getActivityMessage(projectStatus, brief);
 
   return (
     <div className="min-h-dvh bg-canvas px-3 py-4 md:px-6 md:py-6">
@@ -133,22 +216,36 @@ export function ClientPortalView({
               {projectName}
             </h1>
           </div>
-          {sentRound && !submitted && (
+          {sentRound && !submitted ? (
             <span className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-muted shadow-pill">
               Round {sentRound.round_no}
+            </span>
+          ) : (
+            <span className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-muted shadow-pill">
+              {STATUS_BADGE[projectStatus]}
             </span>
           )}
         </header>
 
-        {submitted ? (
+        {submitted && sentRound ? (
           <Card className="p-8 text-center">
             <CheckCircle2 className="mx-auto h-9 w-9 text-[#37694b]" />
             <h2 className="mt-3 font-display text-[18px] font-semibold text-ink">
               Thank you — your answers have been sent
             </h2>
             <p className="mt-1.5 text-[13px] text-muted">
-              We&apos;ll review your responses and update the project brief.
+              The builder is reviewing your responses and updating the project brief.
             </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSubmitted(false);
+                router.refresh();
+              }}
+              className="mt-5 rounded-full border border-line bg-white px-4 py-2 text-[12px] font-medium text-ink shadow-pill transition hover:bg-tray"
+            >
+              View project status
+            </button>
           </Card>
         ) : sentRound ? (
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
@@ -299,45 +396,164 @@ export function ClientPortalView({
               </button>
             </div>
           </form>
-        ) : brief ? (
-          <Card className="space-y-5 p-6">
-            <div className="border-b border-line pb-4">
-              <h2 className="font-display text-[18px] font-semibold text-ink">
-                {brief.title}
-              </h2>
-              {brief.summary && (
-                <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
-                  {brief.summary}
-                </p>
-              )}
-            </div>
-            {brief.sections.map((section) => (
-              <section key={section.heading} className="space-y-2">
-                <h3 className="text-[13px] font-semibold text-ink">
-                  {section.heading}
-                </h3>
-                <ul className="space-y-1.5">
-                  {section.items.map((item, idx) => (
-                    <li
-                      key={idx}
-                      className="rounded-xl bg-tray/50 px-3.5 py-2.5 text-[13px] text-ink"
-                    >
-                      {item.text}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </Card>
         ) : (
-          <Card className="p-8 text-center">
-            <h2 className="font-display text-[16px] font-semibold text-ink">
-              All caught up
-            </h2>
-            <p className="mt-1.5 text-[13px] text-muted">
-              Nothing needs your input right now. Check back later for updates.
-            </p>
-          </Card>
+          <div className="space-y-4">
+            {/* Live status card */}
+            <Card className="flex items-start gap-3 p-5">
+              <Clock className="mt-0.5 h-5 w-5 shrink-0 text-muted" />
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[14px] font-semibold text-ink">
+                  {activity.title}
+                </h2>
+                <p className="mt-1 text-[12px] leading-relaxed text-muted">
+                  {activity.body}
+                </p>
+              </div>
+            </Card>
+
+            {/* Final brief view (when shared / awaiting_client / final) */}
+            {brief ? (
+              <Card className="space-y-5 p-6">
+                <div className="border-b border-line pb-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-display text-[18px] font-semibold text-ink">
+                      {brief.title}
+                    </h2>
+                    <span className="rounded-full bg-tray px-2.5 py-0.5 text-[11px] font-medium text-muted">
+                      v{brief.version}
+                    </span>
+                  </div>
+                  {brief.summary && (
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
+                      {brief.summary}
+                    </p>
+                  )}
+                  {brief.noteToClient && (
+                    <div className="mt-3 rounded-xl border border-line bg-tray/50 px-3.5 py-2.5 text-[12px] text-ink">
+                      <span className="font-medium text-muted">Note from builder: </span>
+                      {brief.noteToClient}
+                    </div>
+                  )}
+                </div>
+                {brief.sections.map((section) => (
+                  <section key={section.heading} className="space-y-2">
+                    <h3 className="text-[13px] font-semibold text-ink">
+                      {section.heading}
+                    </h3>
+                    <ul className="space-y-1.5">
+                      {section.items.map((item, idx) => (
+                        <li
+                          key={idx}
+                          className="rounded-xl bg-tray/50 px-3.5 py-2.5 text-[13px] text-ink"
+                        >
+                          {item.text}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </Card>
+            ) : (
+              /* Read-only current project scope while builder is reconciling / updating */
+              (projectOverview || activeItems.length > 0 || outOfScopeItems.length > 0) && (
+                <Card className="space-y-4 p-6">
+                  <h2 className="font-display text-[16px] font-semibold text-ink">
+                    Current project brief (read-only)
+                  </h2>
+                  {projectOverview && (
+                    <p className="rounded-xl bg-tray/60 px-4 py-3 text-[13px] leading-relaxed text-ink">
+                      {projectOverview}
+                    </p>
+                  )}
+                  {activeItems.length > 0 && (
+                    <section className="space-y-2">
+                      <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted">
+                        Scope &amp; requirements
+                      </h3>
+                      <ul className="space-y-1.5">
+                        {activeItems.map((desc, idx) => (
+                          <li
+                            key={idx}
+                            className="rounded-xl border border-line bg-white px-3.5 py-2.5 text-[13px] text-ink"
+                          >
+                            {desc}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {outOfScopeItems.length > 0 && (
+                    <section className="space-y-2 pt-2">
+                      <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted">
+                        Out of scope
+                      </h3>
+                      <ul className="space-y-1.5">
+                        {outOfScopeItems.map((desc, idx) => (
+                          <li
+                            key={idx}
+                            className="rounded-xl bg-tray/40 px-3.5 py-2 text-[12px] text-muted"
+                          >
+                            {desc}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </Card>
+              )
+            )}
+
+            {/* Read-only summary of the client's submitted answers */}
+            {latestAnsweredRound && latestAnsweredRound.items.length > 0 && (
+              <Card className="space-y-3 p-6">
+                <div className="flex items-center justify-between border-b border-line pb-2.5">
+                  <h2 className="text-[13px] font-semibold text-ink">
+                    Your submitted answers · Round {latestAnsweredRound.round_no}
+                  </h2>
+                  <span className="rounded-full bg-tray px-2.5 py-0.5 text-[10px] font-medium text-muted">
+                    Read-only
+                  </span>
+                </div>
+                <div className="space-y-3">
+                  {latestAnsweredRound.items.map((item, idx) => (
+                    <div key={idx} className="space-y-1 border-b border-line/60 pb-2.5 last:border-b-0 last:pb-0">
+                      <p className="text-[12px] font-medium text-muted">
+                        {item.question}
+                      </p>
+                      {item.selectedOptions.length > 0 && (
+                        <p className="text-[13px] text-ink">
+                          {item.selectedOptions.join('; ')}
+                        </p>
+                      )}
+                      {item.answerText && (
+                        <p className="whitespace-pre-wrap text-[13px] text-ink">
+                          {item.answerText}
+                        </p>
+                      )}
+                      {item.referenceUrls.length > 0 && (
+                        <p className="text-[12px] text-muted">
+                          {item.referenceUrls.join(', ')}
+                        </p>
+                      )}
+                      {!item.answerText && item.selectedOptions.length === 0 && (
+                        <p className="text-[12px] italic text-muted">No answer provided</p>
+                      )}
+                    </div>
+                  ))}
+                  {latestAnsweredRound.extraNote && (
+                    <div className="space-y-1 pt-1">
+                      <p className="text-[12px] font-medium text-muted">
+                        Additional note
+                      </p>
+                      <p className="whitespace-pre-wrap text-[13px] text-ink">
+                        {latestAnsweredRound.extraNote}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            )}
+          </div>
         )}
       </div>
     </div>
