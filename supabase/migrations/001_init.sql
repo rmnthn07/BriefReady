@@ -19,8 +19,9 @@ create table builders (
   display_name  text not null,
   password_hash text not null,                 -- argon2id or bcrypt; never store plain text
   is_active     boolean not null default true, -- deactivate instead of delete
-  created_at    timestamptz not null default now(),
-  last_login_at timestamptz
+  created_at            timestamptz not null default now(),
+  last_login_at         timestamptz,
+  notifications_seen_at timestamptz
 );
 
 create table builder_sessions (
@@ -94,6 +95,7 @@ create table requirements (
   flagged            boolean not null default false,
   origin_proposal_id uuid,                     -- set when created or changed by an accepted proposal
   created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now(),
   unique (project_id, req_key),
   -- Missing items never carry a quote; every other item has a quote unless the builder created it
   constraint requirements_evidence_rule check (
@@ -194,7 +196,7 @@ create table final_briefs (
   project_id        uuid not null references projects on delete restrict,
   version           int not null,
   status            text not null default 'draft'
-                    check (status in ('draft','awaiting_client','changes_requested','rejected','final','superseded')),
+                    check (status in ('draft','shared','awaiting_client','changes_requested','rejected','final','superseded')),
   content           jsonb not null,             -- sections[] with items + requirement_ids
   markdown          text,                       -- rendered copy used for export
   snapshot_id       uuid references brief_snapshots,
@@ -203,6 +205,7 @@ create table final_briefs (
   created_by        uuid references builders,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
+  shared_at         timestamptz,
   finalised_at      timestamptz,
   unique (project_id, version)
 );
@@ -271,6 +274,7 @@ begin new.updated_at = now(); return new; end $$;
 
 create trigger projects_touch     before update on projects     for each row execute function touch_updated_at();
 create trigger clients_touch      before update on clients      for each row execute function touch_updated_at();
+create trigger requirements_touch before update on requirements for each row execute function touch_updated_at();
 create trigger final_briefs_touch before update on final_briefs for each row execute function touch_updated_at();
 
 -- the original client request is read-only
@@ -385,7 +389,9 @@ select
   (select fb.version from final_briefs fb
      where fb.project_id = p.id and fb.status <> 'superseded')                              as active_brief_version,
   (select fb.status from final_briefs fb
-     where fb.project_id = p.id and fb.status <> 'superseded')                              as active_brief_status
+     where fb.project_id = p.id and fb.status <> 'superseded')                              as active_brief_status,
+  (select count(*) from requirements r
+     where r.project_id = p.id and r.category = 'confirmed' and r.scope_outcome = 'active') as confirmed_count
 from projects p
 left join clients c on c.id = p.client_id;
 

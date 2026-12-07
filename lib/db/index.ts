@@ -7,3 +7,4 @@ export * from './queries/requirements';
 export * from './queries/clarification';
 export * from './queries/reconciliation';
 export * from './queries/final-briefs';
+export * from './queries/dashboard';

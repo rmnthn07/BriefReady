@@ -43,6 +43,7 @@ export type ProposalResolution = 'specified' | 'not_required';
 
 export type FinalBriefStatus =
   | 'draft'
+  | 'shared'
   | 'awaiting_client'
   | 'changes_requested'
   | 'rejected'
@@ -113,6 +114,7 @@ export interface BuilderRow {
   is_active: boolean;
   created_at: string;
   last_login_at: string | null;
+  notifications_seen_at?: string | null;
 }
 
 /** Builder record safe to return outside auth verification (omits password_hash). */
@@ -172,6 +174,7 @@ export interface RequirementRow {
   flagged: boolean;
   origin_proposal_id: string | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface QuestionRow {
@@ -252,6 +255,7 @@ export interface FinalBriefRow {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  shared_at?: string | null;
   finalised_at: string | null;
 }
 
@@ -310,6 +314,7 @@ export interface BuilderDashboardProjectRow {
   created_at: string;
   updated_at: string;
   archived_at: string | null;
+  confirmed_count?: number;
   unclear_count: number;
   missing_count: number;
   pending_changes: number;

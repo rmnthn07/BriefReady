@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import type { NextResponse } from 'next/server';
 import {
   createBuilderSession,
@@ -71,9 +72,28 @@ export function clearSessionCookie(response: NextResponse): void {
   });
 }
 
+export type CurrentBuilder = Pick<
+  PublicBuilder,
+  'id' | 'display_name' | 'email' | 'notifications_seen_at'
+>;
+
 /**
- * Resolves the currently authenticated builder from the httpOnly session cookie.
+ * Reads the session cookie and returns the logged-in builder (id, display_name, email),
+ * or redirects to /login if unauthenticated or inactive.
  */
+export async function getCurrentBuilder(): Promise<CurrentBuilder> {
+  const builder = await getAuthenticatedBuilder();
+  if (!builder) {
+    redirect('/login');
+  }
+
+  return {
+    id: builder.id,
+    display_name: builder.display_name,
+    email: builder.email,
+    notifications_seen_at: builder.notifications_seen_at ?? null,
+  };
+}
 export async function getAuthenticatedBuilder(): Promise<PublicBuilder | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;

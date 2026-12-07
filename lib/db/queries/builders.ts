@@ -119,6 +119,21 @@ export async function touchBuilderLastLogin(builderId: string): Promise<void> {
 }
 
 /**
+ * Marks all notifications as seen for the given builder.
+ */
+export async function markBuilderNotificationsSeen(
+  builderId: string
+): Promise<void> {
+  const db = getSupabaseAdmin();
+  const result = await db
+    .from('builders')
+    .update({ notifications_seen_at: new Date().toISOString() })
+    .eq('id', builderId);
+
+  assertOk(result, 'markBuilderNotificationsSeen');
+}
+
+/**
  * Activates or deactivates a builder account (builders are never hard-deleted).
  */
 export async function setBuilderActive(
