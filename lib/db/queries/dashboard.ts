@@ -6,9 +6,13 @@ import type {
   ProjectEventRow,
   ProjectRow,
   ProjectStatus,
+  QuestionRoundRow,
+  QuestionRow,
   RequirementCategory,
   RequirementRow,
+  ResponseRow,
 } from '../types';
+import { getProjectRequirementUsage } from './requirements';
 
 export interface NotificationItem {
   id: number;
@@ -64,6 +68,10 @@ export interface WorkspaceProjectBundle {
   project: ProjectRow;
   client: { id: string; name: string; company: string | null } | null;
   requirements: RequirementRow[];
+  requirementUsage: Record<string, boolean>;
+  questionRounds: Array<QuestionRoundRow & { questions: QuestionRow[] }>;
+  portalLinkExists: boolean;
+  responses: ResponseRow[];
 }
 
 export interface BuilderApprovalItem extends FinalBriefRow {
@@ -435,7 +443,7 @@ export async function getWorkspaceProjectBundle(
   if (!project) return null;
 
   const db = getSupabaseAdmin();
-  const [clientRes, reqRes] = await Promise.all([
+  const [clientRes, reqRes, roundsRes, questionsRes, portalRes] = await Promise.all([
     project.client_id
       ? db
           .from('clients')
@@ -445,6 +453,15 @@ export async function getWorkspaceProjectBundle(
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     db.from('requirements').select('*').eq('project_id', project.id),
+    db.from('question_rounds').select('*').eq('project_id', project.id).order('round_no', { ascending: true }),
+    db.from('questions').select('*').eq('project_id', project.id).order('position', { ascending: true }),
+    db
+      .from('share_links')
+      .select('id')
+      .eq('project_id', project.id)
+      .eq('kind', 'portal')
+      .eq('revoked', false)
+      .maybeSingle(),
   ]);
 
   if (clientRes.error) {
@@ -457,6 +474,23 @@ export async function getWorkspaceProjectBundle(
       `getWorkspaceProjectBundle:requirements: ${reqRes.error.message}`
     );
   }
+  if (roundsRes.error) throw new Error(`getWorkspaceProjectBundle:rounds: ${roundsRes.error.message}`);
+  if (questionsRes.error) throw new Error(`getWorkspaceProjectBundle:questions: ${questionsRes.error.message}`);
+  if (portalRes.error) throw new Error(`getWorkspaceProjectBundle:portalLink: ${portalRes.error.message}`);
+
+  const roundIds = ((roundsRes.data ?? []) as QuestionRoundRow[]).map((r) => r.id);
+  let responses: ResponseRow[] = [];
+  if (roundIds.length > 0) {
+    const responsesRes = await db
+      .from('responses')
+      .select('*')
+      .in('round_id', roundIds)
+      .order('created_at', { ascending: true });
+    if (responsesRes.error) {
+      throw new Error(`getWorkspaceProjectBundle:responses: ${responsesRes.error.message}`);
+    }
+    responses = (responsesRes.data ?? []) as ResponseRow[];
+  }
 
   const reqNum = (key: string) => {
     const n = Number.parseInt(key.replace(/\D+/g, ''), 10);
@@ -466,6 +500,15 @@ export async function getWorkspaceProjectBundle(
   const requirements = ((reqRes.data ?? []) as RequirementRow[]).sort(
     (a, b) => reqNum(a.req_key) - reqNum(b.req_key)
   );
+  const requirementUsage = await getProjectRequirementUsage(
+    project.id,
+    requirements.map((requirement) => requirement.id)
+  );
+  const questions = (questionsRes.data ?? []) as QuestionRow[];
+  const questionRounds = ((roundsRes.data ?? []) as QuestionRoundRow[]).map((round) => ({
+    ...round,
+    questions: questions.filter((question) => question.round_id === round.id),
+  }));
 
   return {
     project,
@@ -476,6 +519,10 @@ export async function getWorkspaceProjectBundle(
         company: string | null;
       } | null) ?? null,
     requirements,
+    requirementUsage,
+    questionRounds,
+    portalLinkExists: Boolean(portalRes.data),
+    responses,
   };
 }
 

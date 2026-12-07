@@ -180,6 +180,7 @@ export interface RequirementRow {
 export interface QuestionRow {
   id: string;
   project_id: string;
+  round_id: string;
   requirement_id: string;
   text: string;
   context: string | null;
@@ -193,22 +194,32 @@ export interface QuestionRow {
   created_at: string;
 }
 
+export type QuestionRoundStatus = 'draft' | 'sent' | 'answered';
+
+export interface QuestionRoundRow {
+  id: string;
+  project_id: string;
+  round_no: number;
+  status: QuestionRoundStatus;
+  sent_at: string | null;
+  answered_at: string | null;
+  reconciled_at: string | null;
+  created_at: string;
+}
+
 export interface ShareLinkRow {
   id: string;
   project_id: string;
   token_hash: string;
   kind: ShareLinkKind;
-  round: number;
-  question_ids: string[];
   revoked: boolean;
   expires_at: string | null;
-  submitted_at: string | null;
   created_at: string;
 }
 
 export interface ResponseRow {
   id: string;
-  link_id: string;
+  round_id: string;
   question_id: string | null;
   answer_text: string | null;
   selected_options: string[];
