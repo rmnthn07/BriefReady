@@ -17,7 +17,7 @@ const Logo = forwardRef<SVGSVGElement, { size?: number; className?: string }>(fu
   ref
 ) {
   return (
-    <svg ref={ref} width={size} height={size} viewBox="0 0 64 64" className={className} fill="none" aria-label="Haven Estates">
+    <svg ref={ref} width={size} height={size} viewBox="0 0 64 64" className={className} fill="none" aria-label="BriefReady">
       {RAYS.map((r, i) => (
         <line
           key={i}

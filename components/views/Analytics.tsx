@@ -44,14 +44,14 @@ export default function Analytics() {
           <Card key={k.label} data-r className="p-5">
             <div className="text-[11px] text-muted">{k.label}</div>
             <div className="mt-2 text-[28px] font-semibold leading-none tracking-tight">{k.node}</div>
-            <div className="mt-2 text-[11px] text-[#2f7a4d]">{k.sub}</div>
+            <div className="mt-2 text-[11px] text-[#1e5a8a]">{k.sub}</div>
           </Card>
         ))}
         <Card data-r className="flex items-center gap-4 p-5">
           <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
             <circle cx="32" cy="32" r="26" fill="none" stroke="#eeede9" strokeWidth="8" />
             <motion.circle
-              cx="32" cy="32" r="26" fill="none" stroke="#2f5d45" strokeWidth="8" strokeLinecap="round"
+              cx="32" cy="32" r="26" fill="none" stroke="#24527a" strokeWidth="8" strokeLinecap="round"
               strokeDasharray={2 * Math.PI * 26}
               initial={{ strokeDashoffset: 2 * Math.PI * 26 }}
               animate={{ strokeDashoffset: play ? 2 * Math.PI * 26 * 0.25 : 2 * Math.PI * 26 }}
@@ -82,7 +82,7 @@ export default function Analytics() {
         <Card data-r className="p-5">
           <div className="text-[15px] font-semibold">Where the money goes</div>
           <ul className="mt-4 space-y-4">
-            {[["Maintenance", 62, "#86bd96"], ["Repairs", 18, "#e8d6a0"], ["Taxes", 12, "#bccddb"], ["Savings", 8, "#a9a3d8"]].map(([n, p, c]) => (
+            {[["Maintenance", 62, "#7db3db"], ["Repairs", 18, "#e8d6a0"], ["Taxes", 12, "#bccddb"], ["Savings", 8, "#a9a3d8"]].map(([n, p, c]) => (
               <li key={n as string}>
                 <div className="mb-1.5 flex justify-between text-[12px]"><span>{n}</span><b>{p}%</b></div>
                 <div className="h-2 overflow-hidden rounded-full bg-tray">

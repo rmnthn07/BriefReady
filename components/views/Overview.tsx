@@ -27,7 +27,7 @@ function Stat({ icon, tint, label, to, prefix, suffix, delta, prev, play }: {
       </div>
       <div className="mt-5 flex items-end gap-3">
         <CountUp to={to} start={play} prefix={prefix} suffix={suffix} delay={0.3} className="text-[32px] font-semibold leading-none tracking-tight" />
-        <span className="mb-0.5 flex items-center gap-0.5 rounded-md bg-[#dff0e4] px-1.5 py-0.5 text-[11px] font-semibold text-[#2f7a4d]">
+        <span className="mb-0.5 flex items-center gap-0.5 rounded-md bg-[#dcebf7] px-1.5 py-0.5 text-[11px] font-semibold text-[#1e5a8a]">
           <ArrowUpRight size={11} /> {delta}
         </span>
         <span className="mb-0.5 text-[11px] text-muted">Last month total {prev}</span>
@@ -43,7 +43,7 @@ export default function Overview() {
 
   return (
     <div ref={ref} className="grid grid-cols-3 gap-5">
-      <Stat play={play} tint="#e9efe9" icon={<Home size={17} className="text-forest" />} label="Total Property" to={1520} delta="6.8%" prev="1,423" />
+      <Stat play={play} tint="#e5eff8" icon={<Home size={17} className="text-forest" />} label="Total Property" to={1520} delta="6.8%" prev="1,423" />
       <Stat play={play} tint="#ece9f6" icon={<ReceiptText size={17} className="text-[#6b63b5]" />} label="Number of Sales" to={344} delta="14%" prev="302" />
       <Stat play={play} tint="#f7ecd2" icon={<ShoppingBag size={17} className="text-[#b8872b]" />} label="Total Sales" to={386} prefix="$" suffix="k" delta="16%" prev="$333k" />
 
@@ -92,7 +92,7 @@ export default function Overview() {
                 <div className="font-semibold">{t.name}</div>
                 <div className="text-[11px] text-muted">{t.date}</div>
               </div>
-              <span className={t.up ? "font-semibold text-[#2f7a4d]" : "font-semibold text-[#b4503e]"}>{t.amount}</span>
+              <span className={t.up ? "font-semibold text-[#1e5a8a]" : "font-semibold text-[#b4503e]"}>{t.amount}</span>
             </li>
           ))}
         </ul>

@@ -48,8 +48,8 @@ export default function AreaChart({ a, b, labels, play }: { a: number[]; b: numb
     <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full">
       <defs>
         <linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#8dbf9e" stopOpacity=".55" />
-          <stop offset="1" stopColor="#8dbf9e" stopOpacity="0" />
+          <stop offset="0" stopColor="#7db3db" stopOpacity=".55" />
+          <stop offset="1" stopColor="#7db3db" stopOpacity="0" />
         </linearGradient>
       </defs>
       {[0, 1, 2, 3, 4].map((i) => {
@@ -65,8 +65,8 @@ export default function AreaChart({ a, b, labels, play }: { a: number[]; b: numb
       })}
       <path data-area d={area} fill="url(#areaFill)" />
       <path data-line d={B.d} fill="none" stroke="#b1add8" strokeWidth="2.5" strokeLinecap="round" />
-      <path data-line d={A.d} fill="none" stroke="#2f5d45" strokeWidth="3" strokeLinecap="round" />
-      <circle data-dot cx={A.last[0]} cy={A.last[1]} r="6" fill="#fff" stroke="#2f5d45" strokeWidth="3" />
+      <path data-line d={A.d} fill="none" stroke="#24527a" strokeWidth="3" strokeLinecap="round" />
+      <circle data-dot cx={A.last[0]} cy={A.last[1]} r="6" fill="#fff" stroke="#24527a" strokeWidth="3" />
       {labels.map((m, i) => (
         <text key={m} data-tick x={PAD.l + (i / (labels.length - 1)) * (W - PAD.l - PAD.r)} y={H - 6} textAnchor="middle" fontSize="11" fill="#8a8a85">
           {m}

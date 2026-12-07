@@ -57,7 +57,7 @@ export default function PropertyArt({ kind, bg }: { kind: Kind; bg: [string, str
         <g>
           <rect x="42" y="52" width="116" height="52" fill="#f2efe9" />
           {[0, 1, 2, 3, 4].map((i) => (
-            <polygon key={i} points={`${44 + i * 23},52 ${44 + i * 23},36 ${64 + i * 23},52`} fill="#2f5d45" />
+            <polygon key={i} points={`${44 + i * 23},52 ${44 + i * 23},36 ${64 + i * 23},52`} fill="#24527a" />
           ))}
           {[0, 1, 2, 3].map((i) => (
             <path key={i} d={`M${54 + i * 26} 104 v-18 a9 9 0 0 1 18 0 v18z`} fill="#c9d6d0" />

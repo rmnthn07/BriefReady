@@ -21,7 +21,7 @@ export const WEEK = [
 ];
 
 export const COST = [
-  { label: "Maintenance", pct: 0.5, color: "#86bd96" },
+  { label: "Maintenance", pct: 0.5, color: "#7db3db" },
   { label: "Repair", pct: 0.1, color: "#e8d6a0" },
   { label: "Taxes", pct: 0.2, color: "#bccddb" },
   { label: "Saving", pct: 0.2, color: "#a9a3d8" },
@@ -58,12 +58,12 @@ export interface Listing {
 }
 
 export const LISTINGS: Listing[] = [
-  { id: 1, tag: "For rent", price: "$1,400", unit: "/mo", address: "1195 Harbor Way", hood: "Maple Heights", type: "Apartment", beds: "3", baths: "3", area: "1,750 ft²", kind: "tower", bg: ["#e6dff3", "#f4e9ee"], agent: { i: "D", c: "#2f5d45" }, starred: true },
+  { id: 1, tag: "For rent", price: "$1,400", unit: "/mo", address: "1195 Harbor Way", hood: "Maple Heights", type: "Apartment", beds: "3", baths: "3", area: "1,750 ft²", kind: "tower", bg: ["#e6dff3", "#f4e9ee"], agent: { i: "D", c: "#24527a" }, starred: true },
   { id: 2, tag: "For rent", price: "$2,950", unit: "/mo", address: "638 Harbor Way", hood: "Maple Heights", type: "House", beds: "2", baths: "2", area: "2,090 ft²", kind: "house", bg: ["#dbe4f2", "#e9ecf5"], agent: { i: "M", c: "#b4623e" } },
   { id: 3, tag: "For sale", price: "$350,000", address: "1021 Garden Street", hood: "Willow Park", type: "Apartment", beds: "1", baths: "1", area: "2,960 ft²", kind: "tower", bg: ["#f6dfdc", "#f7e8df"], agent: { i: "A", c: "#6a4a3a" } },
   { id: 4, tag: "For sale", price: "$290,000", address: "1923 Aspen Court", hood: "Cedar Grove", type: "Studio", beds: "—", baths: "1", area: "570 ft²", kind: "factory", bg: ["#f3dcdc", "#f6e6dc"], agent: { i: "S", c: "#7a8a6a" } },
   { id: 5, tag: "For rent", price: "$8,050", unit: "/mo", address: "980 Lakeview Terrace", hood: "Willow Park", type: "Villa", beds: "5", baths: "3", area: "4,760 ft²", kind: "modern", bg: ["#f6e0dc", "#f7ebe0"], agent: { i: "L", c: "#3a3a3a" } },
-  { id: 6, tag: "For rent", price: "$1,575", unit: "/mo", address: "44 Orchard Lane", hood: "Riverside", type: "Apartment", beds: "2", baths: "1", area: "1,120 ft²", kind: "tower", bg: ["#dfe8f3", "#ece8f4"], agent: { i: "K", c: "#2f5d45" } },
+  { id: 6, tag: "For rent", price: "$1,575", unit: "/mo", address: "44 Orchard Lane", hood: "Riverside", type: "Apartment", beds: "2", baths: "1", area: "1,120 ft²", kind: "tower", bg: ["#dfe8f3", "#ece8f4"], agent: { i: "K", c: "#24527a" } },
   { id: 7, tag: "For sale", price: "$371,000", address: "12 Birch Row", hood: "Oakridge", type: "Apartment", beds: "3", baths: "2", area: "1,980 ft²", kind: "tower", bg: ["#f5e0dc", "#f4e6e6"], agent: { i: "R", c: "#b4623e" } },
   { id: 8, tag: "For sale", price: "$612,000", address: "7 Cypress Mews", hood: "Springfield", type: "Townhouse", beds: "4", baths: "3", area: "2,640 ft²", kind: "tower", bg: ["#f3e3dd", "#f6ece1"], agent: { i: "T", c: "#6a4a3a" } },
   { id: 9, tag: "For rent", price: "$3,200", unit: "/mo", address: "310 Pine Crest", hood: "Lakeside", type: "House", beds: "3", baths: "2", area: "2,210 ft²", kind: "modern", bg: ["#f5dedd", "#f7e9df"], agent: { i: "J", c: "#7a8a6a" } },
@@ -71,10 +71,10 @@ export const LISTINGS: Listing[] = [
 ];
 
 export const STATUS = [
-  { label: "For sale", n: 230, color: "#8dbf9e" },
+  { label: "For sale", n: 230, color: "#7db3db" },
   { label: "For rent", n: 218, color: "#b1add8" },
   { label: "Sold", n: 219, color: "#bfcbd1" },
-  { label: "Rented", n: 653, color: "#2f5d45" },
+  { label: "Rented", n: 653, color: "#24527a" },
   { label: "Off market", n: 200, color: "#e6d6a3" },
 ];
 

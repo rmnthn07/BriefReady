@@ -110,7 +110,7 @@ export default function Sidebar({
       {/* the intro logo lands exactly here */}
       <div
         id="logo-slot"
-        className="mb-4 h-11 w-11 text-[#1e3b2b]"
+        className="mb-4 h-11 w-11 text-[#1e3a5f]"
         style={{ opacity: 0 }}
       >
         <Logo size={44} />

@@ -58,7 +58,7 @@ export default function AppShell({ builder }: { builder: PublicBuilder }) {
 
       // ---- initial state -------------------------------------------------
       gsap.set(dash.current, { clipPath: `circle(0px at ${cx}px ${cy}px)` });
-      gsap.set(fly.current, { xPercent: -50, yPercent: -50, color: "#d6ecda" });
+      gsap.set(fly.current, { xPercent: -50, yPercent: -50, color: "#dbeafe" });
       gsap.set(rays, { attr: { y2: (_i: number, el: Element) => Number(el.getAttribute("data-y1") ?? 0) } });
       gsap.set(ring, { opacity: 0 });
       gsap.set(label.current, { opacity: 0, y: 12 });
@@ -79,7 +79,7 @@ export default function AppShell({ builder }: { builder: PublicBuilder }) {
         .to(label.current, { opacity: 0, y: -6, duration: T.labelOut, ease: "power2.in" }, `>+${T.hold}`)
         .addLabel("fly", "<+0.05")
         .to(fly.current, { x: cx - vw / 2, y: cy - vh / 2, scale: r.width / LOGO, duration: T.fly, ease: "power3.inOut" }, "fly")
-        .to(fly.current, { color: "#1e3b2b", duration: T.fly * 0.7, ease: "power2.inOut" }, "fly+=0.1")
+        .to(fly.current, { color: "#1e3a5f", duration: T.fly * 0.7, ease: "power2.inOut" }, "fly+=0.1")
         .addLabel("reveal", `fly+=${T.fly - T.revealOverlap}`)
         .to(dash.current, { clipPath: `circle(${radius}px at ${cx}px ${cy}px)`, duration: T.reveal, ease: "power2.inOut" }, "reveal")
         .call(() => setRevealed(true), [], "reveal+=0.3")
@@ -118,8 +118,8 @@ export default function AppShell({ builder }: { builder: PublicBuilder }) {
         {!introDone && (
           <>
             <div className="bg-intro fixed inset-0 z-40" />
-            <div ref={label} className="pointer-events-none fixed left-1/2 top-1/2 z-[60] mt-[62px] -translate-x-1/2 font-serif text-[19px] italic tracking-wide text-[#d6ecda]">
-              Haven Estates
+            <div ref={label} className="pointer-events-none fixed left-1/2 top-1/2 z-[60] mt-[62px] -translate-x-1/2 font-serif text-[19px] italic tracking-wide text-[#dbeafe]">
+              BriefReady
             </div>
             <div ref={fly} className="pointer-events-none fixed left-1/2 top-1/2 z-[61]" style={{ width: LOGO, height: LOGO }}>
               <Logo size={LOGO} />

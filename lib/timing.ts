@@ -4,7 +4,7 @@
  */
 export const T = {
   raysIn: 0.75, // sunburst rays draw in
-  labelIn: 0.6, // "Haven Estates" fades up
+  labelIn: 0.6, // "BriefReady" fades up
   hold: 0.55, // pause with logo centred
   labelOut: 0.25, // wordmark disappears
   fly: 0.8, // logo travels to the sidebar slot
