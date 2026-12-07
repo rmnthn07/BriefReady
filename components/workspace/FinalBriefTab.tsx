@@ -100,13 +100,12 @@ export function FinalBriefTab({
 
   useEffect(() => {
     setBriefs(finalBriefs);
-    if (
-      finalBriefs.length > 0 &&
-      (!selectedId || !finalBriefs.some((b) => b.id === selectedId))
-    ) {
-      setSelectedId(finalBriefs[0].id);
-    }
-  }, [finalBriefs, selectedId]);
+    setSelectedId((prev) => {
+      if (finalBriefs.length === 0) return null;
+      if (prev && finalBriefs.some((b) => b.id === prev)) return prev;
+      return finalBriefs[0].id;
+    });
+  }, [finalBriefs]);
 
   const selectedBrief = useMemo(
     () => briefs.find((b) => b.id === selectedId) ?? briefs[0] ?? null,

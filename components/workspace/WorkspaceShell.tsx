@@ -107,6 +107,9 @@ export default function WorkspaceShell({
   const [bundle, setBundle] = useState<WorkspaceProjectBundle | null>(
     initialBundle
   );
+  useEffect(() => {
+    setBundle(initialBundle);
+  }, [initialBundle]);
   const [tab, setTab] = useState<WorkspaceTab>(initialTab);
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("brief");
   const [analysing, setAnalysing] = useState(false);
@@ -487,20 +490,26 @@ export default function WorkspaceShell({
           {(() => {
             const draftRound =
               bundle.questionRounds.find((r) => r.status === "draft") ?? null;
-            const canSend = Boolean(draftRound && draftRound.questions.length > 0);
+            const hasDraftQuestions = Boolean(draftRound && draftRound.questions.length > 0);
+            const hasSentOrLink =
+              bundle.portalLinkExists ||
+              bundle.questionRounds.some((r) => r.status === "sent");
+            const canOpen = hasDraftQuestions || hasSentOrLink;
             return (
               <button
                 type="button"
-                disabled={!canSend}
+                disabled={!canOpen}
                 onClick={() => setSendModalOpen(true)}
                 title={
-                  canSend
+                  hasDraftQuestions
                     ? "Send questions to client"
-                    : "Add at least one question to the draft round"
+                    : hasSentOrLink
+                      ? "View or rotate client portal link"
+                      : "Add at least one question to the draft round"
                 }
                 className="rounded-full border border-line bg-white px-4 py-2.5 text-[12px] font-medium text-ink shadow-pill transition hover:bg-tray disabled:cursor-not-allowed disabled:opacity-55"
               >
-                Send questions
+                {hasDraftQuestions ? "Send questions" : "Client link"}
               </button>
             );
           })()}
@@ -859,8 +868,18 @@ export default function WorkspaceShell({
       <SendQuestionsModal
         open={sendModalOpen}
         projectId={bundle.project.id}
-        round={bundle.questionRounds.find((r) => r.status === "draft") ?? null}
-        portalLinkExists={bundle.portalLinkExists}
+        clientName={client?.name ?? null}
+        round={
+          (() => {
+            const draft = bundle.questionRounds.find((r) => r.status === "draft");
+            return draft && draft.questions.length > 0 ? draft : null;
+          })()
+        }
+        latestSentRoundNo={
+          [...bundle.questionRounds]
+            .filter((r) => r.status === "sent")
+            .sort((a, b) => b.round_no - a.round_no)[0]?.round_no ?? null
+        }
         onPortalLinkCreated={() => {
           setBundle((prev) => (prev ? { ...prev, portalLinkExists: true } : prev));
         }}

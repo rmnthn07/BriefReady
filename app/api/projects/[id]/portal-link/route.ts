@@ -1,9 +1,9 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAuthenticatedBuilder } from '@/lib/auth/session';
 import { getAppBaseUrl } from '@/lib/auth/supabase-oauth';
 import { getOwnedProject, getSupabaseAdmin } from '@/lib/db';
+import { handlePortalLinkRequest } from '@/lib/tokens/portalLink';
 
 export const runtime = 'nodejs';
 
@@ -12,7 +12,7 @@ const UUID_RE =
 
 const BodySchema = z
   .object({
-    forceNew: z.boolean().optional(),
+    rotate: z.boolean().optional(),
   })
   .optional();
 
@@ -38,70 +38,58 @@ export async function POST(
 
     const rawBody = await request.json().catch(() => undefined);
     const parsed = BodySchema.safeParse(rawBody);
-    const forceNew = parsed.success ? Boolean(parsed.data?.forceNew) : false;
+    const rotate = parsed.success ? Boolean(parsed.data?.rotate) : false;
 
     const db = getSupabaseAdmin();
-    const existingRes = await db
-      .from('share_links')
-      .select('id')
-      .eq('project_id', id)
-      .eq('kind', 'portal')
-      .eq('revoked', false)
-      .maybeSingle();
-
-    if (existingRes.error) {
-      throw existingRes.error;
-    }
-
-    if (existingRes.data && !forceNew) {
-      return NextResponse.json({
-        exists: true,
-        created: false,
-        url: null,
-      });
-    }
-
-    if (existingRes.data && forceNew) {
-      const revokeRes = await db
-        .from('share_links')
-        .update({ revoked: true })
-        .eq('project_id', id)
-        .eq('kind', 'portal')
-        .eq('revoked', false);
-
-      if (revokeRes.error) {
-        throw revokeRes.error;
-      }
-    }
-
-    const token = randomBytes(32).toString('base64url');
-    const tokenHash = createHash('sha256').update(token).digest('hex');
-
-    const insertRes = await db
-      .from('share_links')
-      .insert({
-        project_id: id,
-        token_hash: tokenHash,
-        kind: 'portal',
-        revoked: false,
-      })
-      .select('id')
-      .single();
-
-    if (insertRes.error) {
-      throw insertRes.error;
-    }
-
-    const url = `${getAppBaseUrl(request)}/c/${token}`;
-
-    return NextResponse.json(
+    const result = await handlePortalLinkRequest(
       {
-        exists: true,
-        created: true,
-        url,
+        projectId: id,
+        builderId: builder.id,
+        baseUrl: getAppBaseUrl(request),
+        rotate,
       },
-      { status: 201 }
+      {
+        findActivePortalLink: async (projectId) => {
+          const existingRes = await db
+            .from('share_links')
+            .select('created_at')
+            .eq('project_id', projectId)
+            .eq('kind', 'portal')
+            .eq('revoked', false)
+            .maybeSingle();
+
+          if (existingRes.error) {
+            throw existingRes.error;
+          }
+          return existingRes.data
+            ? { created_at: existingRes.data.created_at }
+            : null;
+        },
+        rotatePortalLink: async ({ projectId, builderId, tokenHash, rotate: shouldRotate }) => {
+          const rpcRes = await db.rpc('rotate_portal_link', {
+            p_project_id: projectId,
+            p_builder_id: builderId,
+            p_token_hash: tokenHash,
+            p_rotate: shouldRotate,
+          });
+
+          if (rpcRes.error) {
+            throw rpcRes.error;
+          }
+
+          const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+          if (!row) {
+            throw new Error('rotate_portal_link returned no rows');
+          }
+          return {
+            created: Boolean(row.created),
+            created_at: String(row.created_at),
+          };
+        },
+      }
     );
+
+    return NextResponse.json(result.body, { status: result.status });
   } catch (error) {
     console.error('POST /api/projects/[id]/portal-link error:', error);
     return NextResponse.json(
