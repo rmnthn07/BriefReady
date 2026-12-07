@@ -1,5 +1,6 @@
 import { getSupabaseAdmin, unwrap, unwrapNullable } from '../client';
 import type {
+  ApprovalLogRow,
   BriefSnapshotRow,
   BuilderDashboardClientRow,
   BuilderDashboardProjectRow,
@@ -13,6 +14,8 @@ import type {
   RequirementCategory,
   RequirementRow,
   ResponseRow,
+  VersionApprovalRow,
+  VersionFeedbackRow,
 } from '../types';
 import { getProjectRequirementUsage } from './requirements';
 
@@ -76,6 +79,10 @@ export interface WorkspaceProjectBundle {
   responses: ResponseRow[];
   proposals: ChangeProposalRow[];
   snapshots: BriefSnapshotRow[];
+  finalBriefs: FinalBriefRow[];
+  versionApprovals: VersionApprovalRow[];
+  versionFeedback: VersionFeedbackRow[];
+  approvalLogs: ApprovalLogRow[];
 }
 
 export interface BuilderApprovalItem extends FinalBriefRow {
@@ -447,7 +454,17 @@ export async function getWorkspaceProjectBundle(
   if (!project) return null;
 
   const db = getSupabaseAdmin();
-  const [clientRes, reqRes, roundsRes, questionsRes, portalRes, proposalsRes, snapshotsRes] = await Promise.all([
+  const [
+    clientRes,
+    reqRes,
+    roundsRes,
+    questionsRes,
+    portalRes,
+    proposalsRes,
+    snapshotsRes,
+    finalBriefsRes,
+    approvalLogsRes,
+  ] = await Promise.all([
     project.client_id
       ? db
           .from('clients')
@@ -468,6 +485,8 @@ export async function getWorkspaceProjectBundle(
       .maybeSingle(),
     db.from('change_proposals').select('*').eq('project_id', project.id).order('created_at', { ascending: true }),
     db.from('brief_snapshots').select('*').eq('project_id', project.id).order('version', { ascending: true }),
+    db.from('final_briefs').select('*').eq('project_id', project.id).order('version', { ascending: false }),
+    db.from('approval_log').select('*').eq('project_id', project.id).order('created_at', { ascending: false }),
   ]);
 
   if (clientRes.error) {
@@ -485,6 +504,24 @@ export async function getWorkspaceProjectBundle(
   if (portalRes.error) throw new Error(`getWorkspaceProjectBundle:portalLink: ${portalRes.error.message}`);
   if (proposalsRes.error) throw new Error(`getWorkspaceProjectBundle:proposals: ${proposalsRes.error.message}`);
   if (snapshotsRes.error) throw new Error(`getWorkspaceProjectBundle:snapshots: ${snapshotsRes.error.message}`);
+  if (finalBriefsRes.error) throw new Error(`getWorkspaceProjectBundle:finalBriefs: ${finalBriefsRes.error.message}`);
+  if (approvalLogsRes.error) throw new Error(`getWorkspaceProjectBundle:approvalLogs: ${approvalLogsRes.error.message}`);
+
+  const finalBriefs = (finalBriefsRes.data ?? []) as FinalBriefRow[];
+  const versionIds = finalBriefs.map((b) => b.id);
+  let versionApprovals: VersionApprovalRow[] = [];
+  let versionFeedback: VersionFeedbackRow[] = [];
+
+  if (versionIds.length > 0) {
+    const [approvalsRes, feedbackRes] = await Promise.all([
+      db.from('version_approvals').select('*').in('version_id', versionIds),
+      db.from('version_feedback').select('*').in('version_id', versionIds).order('created_at', { ascending: true }),
+    ]);
+    if (approvalsRes.error) throw new Error(`getWorkspaceProjectBundle:versionApprovals: ${approvalsRes.error.message}`);
+    if (feedbackRes.error) throw new Error(`getWorkspaceProjectBundle:versionFeedback: ${feedbackRes.error.message}`);
+    versionApprovals = (approvalsRes.data ?? []) as VersionApprovalRow[];
+    versionFeedback = (feedbackRes.data ?? []) as VersionFeedbackRow[];
+  }
 
   const roundIds = ((roundsRes.data ?? []) as QuestionRoundRow[]).map((r) => r.id);
   let responses: ResponseRow[] = [];
@@ -533,6 +570,10 @@ export async function getWorkspaceProjectBundle(
     responses,
     proposals: (proposalsRes.data ?? []) as ChangeProposalRow[],
     snapshots: (snapshotsRes.data ?? []) as BriefSnapshotRow[],
+    finalBriefs,
+    versionApprovals,
+    versionFeedback,
+    approvalLogs: (approvalLogsRes.data ?? []) as ApprovalLogRow[],
   };
 }
 

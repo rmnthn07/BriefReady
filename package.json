@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --experimental-strip-types --test lib/highlight/findRanges.test.ts lib/ai/analyse.test.ts lib/ai/reconcile.test.ts lib/workspace/briefLogic.test.ts"
+    "test": "node --experimental-strip-types --test lib/highlight/findRanges.test.ts lib/ai/analyse.test.ts lib/ai/reconcile.test.ts lib/ai/finaliseWording.test.ts lib/workspace/briefLogic.test.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.1",

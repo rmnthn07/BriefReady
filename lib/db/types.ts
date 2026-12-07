@@ -52,12 +52,13 @@ export type FinalBriefStatus =
 
 export type ApprovalRole = 'builder' | 'client';
 
-export type FeedbackKind = 'changes_requested' | 'rejected';
+export type FeedbackKind = 'comment' | 'changes_requested' | 'rejected';
 
 export type ApprovalActor = 'builder' | 'client' | 'system';
 
 export type ApprovalEvent =
   | 'version_created'
+  | 'draft_shared'
   | 'builder_approved'
   | 'changes_requested'
   | 'rejected'
@@ -79,18 +80,21 @@ export type ProjectEventType =
   | (string & {});
 
 export interface FinalBriefSectionItem {
-  requirement_id: string | null;
+  requirement_id?: string | null;
+  requirement_ids?: string[];
   req_key?: string;
   text: string;
 }
 
 export interface FinalBriefSection {
-  title: string;
+  title?: string;
+  heading?: string;
   items: FinalBriefSectionItem[];
 }
 
 export interface FinalBriefContent {
   title?: string;
+  summary?: string;
   overview?: string;
   sections: FinalBriefSection[];
 }
@@ -267,6 +271,7 @@ export interface FinalBriefRow {
   created_at: string;
   updated_at: string;
   shared_at?: string | null;
+  note_to_client?: string | null;
   finalised_at: string | null;
 }
 

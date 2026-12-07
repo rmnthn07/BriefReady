@@ -21,6 +21,7 @@ import QuestionsTab from "@/components/workspace/QuestionsTab";
 import { ResponsesTab } from "@/components/workspace/ResponsesTab";
 import { SendQuestionsModal } from "@/components/workspace/SendQuestionsModal";
 import { UpdatedBriefTab } from "@/components/workspace/UpdatedBriefTab";
+import { FinalBriefTab } from "@/components/workspace/FinalBriefTab";
 import {
   findRanges,
   type HighlightInputItem,
@@ -796,6 +797,17 @@ export default function WorkspaceShell({
               <UpdatedBriefTab
                 snapshots={bundle.snapshots}
                 proposals={bundle.proposals}
+              />
+            ) : tab === "final" ? (
+              <FinalBriefTab
+                projectId={bundle.project.id}
+                projectName={bundle.project.name}
+                questionRounds={bundle.questionRounds}
+                proposals={bundle.proposals}
+                finalBriefs={bundle.finalBriefs}
+                versionApprovals={bundle.versionApprovals}
+                versionFeedback={bundle.versionFeedback}
+                approvalLogs={bundle.approvalLogs}
               />
             ) : (
               <div className="flex h-full min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-tray/40 px-6 py-12 text-center">

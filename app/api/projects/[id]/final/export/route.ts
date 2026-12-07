@@ -17,14 +17,15 @@ function renderBriefMarkdown(projectName: string, brief: FinalBriefRow): string 
     '',
   ];
 
-  if (brief.content?.overview) {
-    lines.push(brief.content.overview, '');
+  if (brief.content?.summary ?? brief.content?.overview) {
+    lines.push((brief.content.summary ?? brief.content.overview)!, '');
   }
 
   for (const section of brief.content?.sections ?? []) {
-    lines.push(`## ${section.title}`, '');
+    lines.push(`## ${section.heading ?? section.title ?? 'Section'}`, '');
     for (const item of section.items ?? []) {
-      const prefix = item.req_key ? `**${item.req_key}** — ` : '';
+      const keys = item.requirement_ids?.join(', ') || item.req_key;
+      const prefix = keys ? `**${keys}** — ` : '';
       lines.push(`- ${prefix}${item.text}`);
     }
     lines.push('');
