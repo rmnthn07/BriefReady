@@ -1,4 +1,4 @@
-import { assertOk, getSupabaseAdmin, unwrap, unwrapNullable } from '../client';
+import { assertOk, DbError, getSupabaseAdmin, unwrap, unwrapNullable } from '../client';
 import type {
   EvidenceSource,
   RequirementCategory,
@@ -21,6 +21,19 @@ export async function listProjectRequirements(
     .order('created_at', { ascending: true });
 
   return unwrap<RequirementRow[]>(result, 'listProjectRequirements');
+}
+
+/** Returns a requirement by id so API routes can verify its owning project. */
+export async function getRequirementById(
+  requirementId: string
+): Promise<RequirementRow | null> {
+  const db = getSupabaseAdmin();
+  const result = await db
+    .from('requirements')
+    .select('*')
+    .eq('id', requirementId)
+    .maybeSingle();
+  return unwrapNullable<RequirementRow>(result, 'getRequirementById');
 }
 
 /**
@@ -83,10 +96,73 @@ export async function createManualRequirement(input: {
       ...input,
       evidenceSource: 'builder',
       evidenceQuote: null,
-      editedByBuilder: true,
+      editedByBuilder: false,
     },
   ]);
   return created;
+}
+
+/** Creates a manual requirement using the next available R key in the project. */
+export async function createManualRequirementWithNextKey(input: {
+  projectId: string;
+  kind: RequirementKind;
+  description: string;
+  category: RequirementCategory;
+}): Promise<RequirementRow> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const existing = await listProjectRequirements(input.projectId);
+    const highestKey = existing.reduce((highest, item) => {
+      const match = item.req_key.match(/^R(\d+)$/i);
+      return match ? Math.max(highest, Number(match[1])) : highest;
+    }, 0);
+
+    try {
+      return await createManualRequirement({ ...input, reqKey: `R${highestKey + 1}` });
+    } catch (error) {
+      if (!(error instanceof DbError) || error.code !== '23505' || attempt === 2) {
+        throw error;
+      }
+    }
+  }
+
+  throw new Error('Unable to assign a requirement key. Try again.');
+}
+
+/** Returns whether each project requirement is referenced by a question or proposal. */
+export async function getProjectRequirementUsage(
+  projectId: string,
+  requirementIds: string[]
+): Promise<Record<string, boolean>> {
+  if (requirementIds.length === 0) return {};
+
+  const db = getSupabaseAdmin();
+  const [questionResult, proposalResult] = await Promise.all([
+    db
+      .from('questions')
+      .select('requirement_id')
+      .eq('project_id', projectId)
+      .in('requirement_id', requirementIds),
+    db
+      .from('change_proposals')
+      .select('requirement_id')
+      .eq('project_id', projectId)
+      .in('requirement_id', requirementIds),
+  ]);
+
+  const questionRows = unwrap<Array<{ requirement_id: string }>>(
+    questionResult,
+    'getProjectRequirementUsage:questions'
+  );
+  const proposalRows = unwrap<Array<{ requirement_id: string }>>(
+    proposalResult,
+    'getProjectRequirementUsage:proposals'
+  );
+  const referencedIds = new Set([
+    ...questionRows.map((row) => row.requirement_id),
+    ...proposalRows.map((row) => row.requirement_id),
+  ]);
+
+  return Object.fromEntries(requirementIds.map((id) => [id, referencedIds.has(id)]));
 }
 
 /**
