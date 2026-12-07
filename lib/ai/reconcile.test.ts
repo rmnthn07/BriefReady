@@ -84,7 +84,6 @@ test("converts rejection targeting a Missing item into clarification with not_re
       {
         change_type: "rejection",
         requirement_id: "R8",
-        previous_text: "Shipping and order tracking",
         proposed_text: null,
         supporting_quote: "We'll handle shipping manually. No tracking needed.",
         reason: "Client handles shipping manually without online tracking.",
@@ -93,7 +92,6 @@ test("converts rejection targeting a Missing item into clarification with not_re
       {
         change_type: "addition",
         requirement_id: null,
-        previous_text: null,
         proposed_text: "Admin dashboard with monthly sales analytics",
         supporting_quote:
           "a simple admin dashboard where I can see monthly sales analytics",
@@ -125,7 +123,6 @@ test("rejects non-committal or fabricated supporting_quote in semantic validatio
       {
         change_type: "clarification",
         requirement_id: "R5",
-        previous_text: "Payment integration",
         proposed_text: "Stripe only",
         supporting_quote: "Use Stripe only",
         reason: "Fabricated quote",
@@ -138,9 +135,11 @@ test("rejects non-committal or fabricated supporting_quote in semantic validatio
   assert.equal(verifyReconcileOutput(SAMPLE_INPUT, raw).length, 0);
 });
 
-test("buildReconcilePrompt includes original request, keys, answers, and extra note", () => {
+test("buildReconcilePrompt formats active requirements, answers, and extra note without original request", () => {
   const prompt = buildReconcilePrompt(SAMPLE_INPUT);
-  assert.ok(prompt.includes("R5 [unclear, scope=active]"));
-  assert.ok(prompt.includes("Razorpay. Yes, UPI and cards."));
-  assert.ok(prompt.includes("simple admin dashboard"));
+  assert.ok(prompt.system.includes("Proposals only, never a rewritten brief."));
+  assert.ok(prompt.user.includes("R5|unclear|Payment integration"));
+  assert.ok(prompt.user.includes("Razorpay. Yes, UPI and cards."));
+  assert.ok(prompt.user.includes("[note] Login should also work with Google."));
+  assert.ok(!prompt.user.includes("I need an e-commerce website"));
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PromptPair } from "./pipeline.ts";
 import type {
   ChangeType,
   ProposalResolution,
@@ -9,7 +10,6 @@ import type {
 export const ReconcileProposalSchema = z.object({
   change_type: z.enum(["clarification", "addition", "modification", "rejection"]),
   requirement_id: z.string().trim().min(1).nullable(),
-  previous_text: z.string().nullable(),
   proposed_text: z.string().nullable(),
   supporting_quote: z.string().trim().min(1),
   reason: z.string().trim().min(1),
@@ -36,7 +36,6 @@ export const RECONCILE_JSON_SCHEMA: Record<string, unknown> = {
         required: [
           "change_type",
           "requirement_id",
-          "previous_text",
           "proposed_text",
           "supporting_quote",
           "reason",
@@ -48,7 +47,6 @@ export const RECONCILE_JSON_SCHEMA: Record<string, unknown> = {
             enum: ["clarification", "addition", "modification", "rejection"],
           },
           requirement_id: { type: ["string", "null"] },
-          previous_text: { type: ["string", "null"] },
           proposed_text: { type: ["string", "null"] },
           supporting_quote: { type: "string" },
           reason: { type: "string" },
@@ -173,11 +171,23 @@ export function findSupportingQuote(
   return null;
 }
 
-export function buildReconcilePrompt(input: ReconcileInput): string {
-  const reqLines = input.requirements.map(
-    (r) =>
-      `- ${r.req_key} [${r.category}, scope=${r.scope_outcome}]: ${r.description}`
-  );
+const RECONCILE_SYSTEM_PROMPT = `Turn client answers into proposed changes to a project brief. JSON only. Proposals only, never a rewritten brief.
+Types:
+- clarification: makes an unclear/missing item specific (resolution "specified"), or says a missing item is not needed (resolution "not_required", proposed_text null).
+- modification: changes a confirmed item.
+- rejection: client drops a confirmed or unclear item (proposed_text null). Never for missing items.
+- addition: new scope not covered by any item (requirement_id null). Never merge new scope into an existing item.
+Rules:
+- requirement_id: a key from the list, or null for addition.
+- supporting_quote: exact substring of the client's text.
+- proposed_text: the full updated requirement, ≤15 words.
+- reason ≤15 words.
+- Skip blank or non-committal answers ("not sure", "up to you", "skip"). One proposal per change. Max 15.`;
+
+export function buildReconcilePrompt(input: ReconcileInput): PromptPair {
+  const reqLines = input.requirements
+    .filter((r) => r.scope_outcome === "active")
+    .map((r) => `${r.req_key}|${r.category}|${r.description}`);
 
   const qById = new Map(input.questions.map((q) => [q.id, q]));
   const answerLines: string[] = [];
@@ -185,49 +195,34 @@ export function buildReconcilePrompt(input: ReconcileInput): string {
   for (const resp of input.responses) {
     const parts: string[] = [];
     if (resp.selected_options.length > 0) {
-      parts.push(`Selected: ${resp.selected_options.join(", ")}`);
+      parts.push(resp.selected_options.join("; "));
     }
     if (resp.answer_text?.trim()) {
-      parts.push(`Answer: ${resp.answer_text.trim()}`);
+      parts.push(resp.answer_text.trim());
     }
     if (resp.reference_urls.length > 0) {
-      parts.push(`References: ${resp.reference_urls.join(", ")}`);
+      parts.push(resp.reference_urls.join(" "));
     }
     if (parts.length === 0) continue;
 
     if (resp.question_id && qById.has(resp.question_id)) {
       const q = qById.get(resp.question_id)!;
-      answerLines.push(
-        `- Question (${q.req_key ?? "unlinked"}): "${q.text}"\n  Client: ${parts.join(" | ")}`
-      );
+      answerLines.push(`[${q.req_key ?? "unlinked"}] Q: ${q.text}`);
+      answerLines.push(`A: ${parts.join(" ")}`);
     } else {
-      answerLines.push(`- Extra client note: ${parts.join(" | ")}`);
+      answerLines.push(`[note] ${parts.join(" ")}`);
     }
   }
 
-  return [
-    "You are reconciling client clarification answers against an existing software project brief.",
-    "Return JSON only matching the exact schema. Output proposals only, never a rewritten brief.",
-    "",
-    "Rules:",
-    "1. Every supporting_quote MUST be a verbatim substring of one of the client's answers, selected options, reference URLs, or extra note.",
-    "2. Requirement keys (e.g. R1, R2) MUST come from the current requirements list below.",
-    "3. New scope mentioned by the client that is not covered by an existing requirement MUST be an 'addition' with requirement_id: null and previous_text: null. Never fold new scope into an existing requirement.",
-    "4. If the client clarifies an unclear or missing requirement with concrete details, emit 'clarification' with resolution: 'specified'.",
-    "5. If the client states a missing requirement is not needed, emit 'clarification' with resolution: 'not_required' (do not emit 'rejection' for a missing item).",
-    "6. If the client modifies an existing confirmed requirement, emit 'modification'. If the client removes an existing confirmed or unclear requirement, emit 'rejection' with proposed_text: null.",
-    "7. Do NOT emit proposals for blank or non-committal answers (e.g. 'not sure', 'up to you', 'skip').",
-    "8. Emit at most 15 proposals.",
-    "",
-    "Original client request:",
-    input.originalRequest,
-    "",
-    "Current requirements:",
-    ...reqLines,
-    "",
-    "Questions and client answers:",
-    ...answerLines,
-  ].join("\n");
+  return {
+    system: RECONCILE_SYSTEM_PROMPT,
+    user: [
+      "Requirements (key|category|text):",
+      ...reqLines,
+      "Answers:",
+      ...answerLines,
+    ].join("\n"),
+  };
 }
 
 export function validateReconcileSemantics(

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PromptPair } from "./pipeline.ts";
 import type {
   FinalBriefContent,
   RequirementCategory,
@@ -94,42 +95,30 @@ export interface FinaliseWordingInput {
   requirements: FinaliseWordingRequirement[];
 }
 
-export function buildFinaliseWordingPrompt(input: FinaliseWordingInput): string {
+const FINALISE_SYSTEM_PROMPT = `Write a professional project brief from verified requirements. Wording only. JSON only.
+- Use only facts in the requirements. Add no features, numbers, dates or names.
+- Each item: one sentence, ≤25 words, with the requirement_ids it covers.
+- confirmed items go to sections by kind: feature/decision→Scope, deliverable→Deliverables, constraint→Constraints, deadline→Timeline, responsibility→Responsibilities. Every confirmed item must appear.
+- unclear/missing → only "Open items", as "To be confirmed: …".
+- out → only "Out of scope".
+- title ≤8 words. summary ≤40 words. Omit empty sections.`;
+
+export function buildFinaliseWordingPrompt(input: FinaliseWordingInput): PromptPair {
   const reqLines = input.requirements.map((r) => {
-    const parts = [
-      `${r.req_key}`,
-      `kind=${r.kind}`,
-      `category=${r.category}`,
-      `scope=${r.scope_outcome}`,
-      r.is_new_scope ? "new_scope=true" : null,
-      `text="${r.description}"`,
-      r.evidence_quote ? `quote="${r.evidence_quote}" (${r.evidence_source})` : null,
-    ].filter(Boolean);
-    return `- ${parts.join(" | ")}`;
+    const status = r.scope_outcome !== "active" ? "out" : r.category;
+    return `${r.req_key}|${status}|${r.kind}|${r.description}`;
   });
 
-  return [
-    "You are drafting a clean, professional final project brief from verified requirements.",
-    "This is wording only. Never invent features, numbers, dates, or proper nouns not present in the source requirements.",
-    "Return JSON only matching the schema.",
-    "",
-    "Rules:",
-    "1. Every item MUST include non-empty requirement_ids referencing keys from the list below (e.g. R1, R2).",
-    "2. Every active 'confirmed' requirement MUST appear at least once in Scope, Deliverables, Constraints, Timeline, or Responsibilities.",
-    "3. Active 'unclear' or 'missing' requirements MUST appear ONLY under 'Open items', phrased as 'To be confirmed: ...'.",
-    "4. Requirements with scope='not_required' or scope='removed_by_client' MUST appear ONLY under 'Out of scope'.",
-    "5. Any numbers or proper nouns in your summary and items MUST appear in the project name or source requirements below.",
-    "6. Omit empty sections.",
-    "",
-    `Project: ${input.projectName}`,
-    input.clientName ? `Client: ${input.clientName}` : null,
-    input.overview ? `Overview: ${input.overview}` : null,
-    "",
-    "Requirements:",
-    ...reqLines,
-  ]
-    .filter((line): line is string => line !== null)
-    .join("\n");
+  const userLines: string[] = [`Project: ${input.projectName}`];
+  if (input.overview?.trim()) {
+    userLines.push(`Overview: ${input.overview.trim()}`);
+  }
+  userLines.push("Requirements (key|status|kind|text):", ...reqLines);
+
+  return {
+    system: FINALISE_SYSTEM_PROMPT,
+    user: userLines.join("\n"),
+  };
 }
 
 function extractNumbers(text: string): string[] {
@@ -146,12 +135,10 @@ export function validateFinaliseWordingSemantics(
 
   const sourceCorpus = [
     input.projectName,
-    input.clientName ?? "",
     input.overview ?? "",
     ...input.requirements.flatMap((r) => [
       r.req_key,
       r.description,
-      r.evidence_quote ?? "",
     ]),
   ]
     .join(" ")
