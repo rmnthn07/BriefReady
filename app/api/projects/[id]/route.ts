@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedBuilder } from '@/lib/auth/session';
-import { getOwnedProject } from '@/lib/db';
+import { getWorkspaceProjectBundle } from '@/lib/db';
 
 export const runtime = 'nodejs';
 
@@ -22,12 +22,12 @@ export async function GET(
       return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
     }
 
-    const project = await getOwnedProject(id, builder.id);
-    if (!project) {
+    const bundle = await getWorkspaceProjectBundle(id, builder.id);
+    if (!bundle) {
       return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
     }
 
-    return NextResponse.json({ project });
+    return NextResponse.json(bundle);
   } catch (err) {
     console.error('GET /api/projects/[id] error:', err);
     return NextResponse.json(

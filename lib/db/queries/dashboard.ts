@@ -60,6 +60,12 @@ export interface InsightsRawData {
   requirements: BuilderRequirementItem[];
 }
 
+export interface WorkspaceProjectBundle {
+  project: ProjectRow;
+  client: { id: string; name: string; company: string | null } | null;
+  requirements: RequirementRow[];
+}
+
 export interface BuilderApprovalItem extends FinalBriefRow {
   project_name: string;
   client_name: string | null;
@@ -415,6 +421,62 @@ export async function searchBuilderWorkspace(
     .slice(0, 5);
 
   return { projects, clients };
+}
+
+/**
+ * Ownership-checked workspace bundle for /projects/[id]:
+ * project, optional client summary, and requirements ordered by numeric req_key.
+ */
+export async function getWorkspaceProjectBundle(
+  projectId: string,
+  builderId: string
+): Promise<WorkspaceProjectBundle | null> {
+  const project = await getOwnedProject(projectId, builderId);
+  if (!project) return null;
+
+  const db = getSupabaseAdmin();
+  const [clientRes, reqRes] = await Promise.all([
+    project.client_id
+      ? db
+          .from('clients')
+          .select('id, name, company')
+          .eq('id', project.client_id)
+          .eq('builder_id', builderId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    db.from('requirements').select('*').eq('project_id', project.id),
+  ]);
+
+  if (clientRes.error) {
+    throw new Error(
+      `getWorkspaceProjectBundle:client: ${clientRes.error.message}`
+    );
+  }
+  if (reqRes.error) {
+    throw new Error(
+      `getWorkspaceProjectBundle:requirements: ${reqRes.error.message}`
+    );
+  }
+
+  const reqNum = (key: string) => {
+    const n = Number.parseInt(key.replace(/\D+/g, ''), 10);
+    return Number.isNaN(n) ? Number.MAX_SAFE_INTEGER : n;
+  };
+
+  const requirements = ((reqRes.data ?? []) as RequirementRow[]).sort(
+    (a, b) => reqNum(a.req_key) - reqNum(b.req_key)
+  );
+
+  return {
+    project,
+    client:
+      (clientRes.data as {
+        id: string;
+        name: string;
+        company: string | null;
+      } | null) ?? null,
+    requirements,
+  };
 }
 
 /**
