@@ -624,3 +624,21 @@ values ('00000000-0000-0000-0000-000000000001',
 6. Indexes, views, then RLS.
 
 Run each section in order in the Supabase SQL editor, or paste them into one migration file in this order.
+
+---
+
+## 14. Portal link, question rounds, and shareable drafts (`002_portal_rounds_drafts.sql`)
+
+Additive update to `001_init.sql` (applied via `supabase/migrations/002_portal_rounds_drafts.sql`):
+
+- **`builders.notifications_seen_at`:** Tracks when the builder last viewed notifications in the dashboard header.
+- **`question_rounds`:** First-class clarification rounds (`id`, `project_id`, `round_no`, `status` in `draft | sent | answered`, `sent_at`, `answered_at`, `reconciled_at`, `created_at`), with partial unique index `one_active_question_round` allowing at most one `draft` or `sent` round per project.
+- **Round foreign keys:** `questions.round_id` (`NOT NULL`), `responses.round_id`, and `change_proposals.round_id` replace `link_id` on `responses` and `change_proposals`.
+- **Single portal link (`share_links`):** Simplified to `kind = 'portal'` with partial unique index `one_active_portal_link` (`where not revoked`). Dropped `question_ids`, `round`, `submitted_at`, and `final_briefs.client_link_id`.
+- **Shareable drafts (`final_briefs`):** Added `'shared'` to `status`, plus `shared_at` and `note_to_client`.
+- **Feedback & audit log:** `version_feedback.kind` adds `'comment'`; `approval_log.event` adds `'draft_shared'`.
+- **Database functions:**
+  - `create_next_draft(p_project_id, p_builder_id, p_content, p_markdown, p_snapshot_id)` — supersedes the previous non-superseded version first, then inserts the next `draft`.
+  - `share_draft(p_version_id, p_builder_id, p_note_to_client)` — moves a `draft` to `'shared'`, sets `shared_at`, and logs `'draft_shared'`.
+  - `builder_approve(p_version_id, p_builder_id)` — records builder approval in `version_approvals`, moves a `draft` or `shared` version to `'awaiting_client'`, and logs `'builder_approved'`.
+- **Dashboard view (`builder_dashboard_projects`):** `awaiting_client_answers` now counts `question_rounds` with `status = 'sent'`, and `shared_draft_count` counts `final_briefs` with `status = 'shared'`.

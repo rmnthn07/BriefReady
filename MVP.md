@@ -666,3 +666,14 @@ npm run dev
 Deploy: connect the repo to Vercel, add the environment variables, and redeploy.
 
 **Branching:** work on `main` with small commits per phase (`phase-1-setup`, `phase-2-analyse`, and so on). Tag `v0.1-mvp` once the Definition of done in section 14 passes on the deployed URL.
+
+---
+
+## 18. Portal link, question rounds, and shareable drafts update
+
+Additive update to sections 2, 8, and 11 (implemented in `supabase/migrations/002_portal_rounds_drafts.sql`):
+
+- **Single project portal link:** Instead of generating separate links per question round or brief version, each project has one active `share_links` row (`kind = 'portal'`, enforced by `one_active_portal_link`).
+- **Question rounds (`question_rounds`):** Clarification questions, client responses, and AI change proposals are grouped by `round_id` (`draft -> sent -> answered`, with at most one active `draft` or `sent` round per project).
+- **Multiple shareable drafts:** A builder can share a `draft` final brief for client feedback (`status = 'shared'`, optional `note_to_client`, `shared_at`) before approving it. Clients can leave `'comment'` feedback on shared drafts; `create_next_draft` supersedes the prior version and opens a new editable `draft`; `builder_approve` locks the version into `'awaiting_client'`.
+- **Mutual approval unchanged:** A version still becomes `Final` only when both `builder` and `client` approvals exist for that exact `version_id` via `finalise_version()`.
