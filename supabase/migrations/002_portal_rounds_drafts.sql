@@ -97,7 +97,75 @@ create index if not exists proposals_round_idx
   on change_proposals (round_id);
 
 -- ============================================================================
--- 4. Simplify share_links to one active 'portal' link per project
+-- 4. Update builder_dashboard_projects view BEFORE dropping share_links.submitted_at
+-- ============================================================================
+-- awaiting_client_answers now reads from question_rounds (status = 'sent').
+-- shared_draft_count is appended at the end for CREATE OR REPLACE VIEW compatibility.
+
+alter table final_briefs
+  add column if not exists shared_at timestamptz,
+  add column if not exists note_to_client text;
+
+do $$
+declare
+  c_name text;
+begin
+  select conname into c_name
+  from pg_constraint
+  where conrelid = 'final_briefs'::regclass
+    and contype = 'c'
+    and pg_get_constraintdef(oid) like '%awaiting_client%';
+
+  if c_name is not null then
+    execute format('alter table final_briefs drop constraint %I', c_name);
+  end if;
+end $$;
+
+alter table final_briefs
+  add constraint final_briefs_status_check
+  check (status in (
+    'draft',
+    'shared',
+    'awaiting_client',
+    'changes_requested',
+    'rejected',
+    'final',
+    'superseded'
+  ));
+
+create or replace view builder_dashboard_projects as
+select
+  p.id            as project_id,
+  p.builder_id,
+  p.name,
+  p.status        as project_status,
+  p.client_id,
+  c.name          as client_name,
+  c.company       as client_company,
+  p.created_at,
+  p.updated_at,
+  p.archived_at,
+  (select count(*) from requirements r
+     where r.project_id = p.id and r.category = 'unclear' and r.scope_outcome = 'active')   as unclear_count,
+  (select count(*) from requirements r
+     where r.project_id = p.id and r.category = 'missing' and r.scope_outcome = 'active')   as missing_count,
+  (select count(*) from change_proposals cp
+     where cp.project_id = p.id and cp.status = 'pending')                                  as pending_changes,
+  (select count(*) from question_rounds qr
+     where qr.project_id = p.id and qr.status = 'sent')                                     as awaiting_client_answers,
+  (select fb.version from final_briefs fb
+     where fb.project_id = p.id and fb.status <> 'superseded')                              as active_brief_version,
+  (select fb.status from final_briefs fb
+     where fb.project_id = p.id and fb.status <> 'superseded')                              as active_brief_status,
+  (select count(*) from requirements r
+     where r.project_id = p.id and r.category = 'confirmed' and r.scope_outcome = 'active') as confirmed_count,
+  (select count(*) from final_briefs fb
+     where fb.project_id = p.id and fb.status = 'shared')                                   as shared_draft_count
+from projects p
+left join clients c on c.id = p.client_id;
+
+-- ============================================================================
+-- 5. Simplify share_links to one active 'portal' link per project
 -- ============================================================================
 
 alter table share_links
@@ -135,41 +203,6 @@ create unique index if not exists one_active_portal_link
 -- Drop final_briefs.client_link_id (portal link is project-scoped)
 alter table final_briefs
   drop column if exists client_link_id;
-
--- ============================================================================
--- 5. final_briefs: 'shared' status, shared_at, and note_to_client
--- ============================================================================
-
-alter table final_briefs
-  add column if not exists shared_at timestamptz,
-  add column if not exists note_to_client text;
-
-do $$
-declare
-  c_name text;
-begin
-  select conname into c_name
-  from pg_constraint
-  where conrelid = 'final_briefs'::regclass
-    and contype = 'c'
-    and pg_get_constraintdef(oid) like '%awaiting_client%';
-
-  if c_name is not null then
-    execute format('alter table final_briefs drop constraint %I', c_name);
-  end if;
-end $$;
-
-alter table final_briefs
-  add constraint final_briefs_status_check
-  check (status in (
-    'draft',
-    'shared',
-    'awaiting_client',
-    'changes_requested',
-    'rejected',
-    'final',
-    'superseded'
-  ));
 
 -- ============================================================================
 -- 6. version_feedback ('comment') and approval_log ('draft_shared')
@@ -347,43 +380,6 @@ begin
 
   return v;
 end $$;
-
--- ============================================================================
--- 8. Update builder_dashboard_projects view
--- ============================================================================
--- awaiting_client_answers now reads from question_rounds (status = 'sent').
--- shared_draft_count is appended at the end for CREATE OR REPLACE VIEW compatibility.
-
-create or replace view builder_dashboard_projects as
-select
-  p.id            as project_id,
-  p.builder_id,
-  p.name,
-  p.status        as project_status,
-  p.client_id,
-  c.name          as client_name,
-  c.company       as client_company,
-  p.created_at,
-  p.updated_at,
-  p.archived_at,
-  (select count(*) from requirements r
-     where r.project_id = p.id and r.category = 'unclear' and r.scope_outcome = 'active')   as unclear_count,
-  (select count(*) from requirements r
-     where r.project_id = p.id and r.category = 'missing' and r.scope_outcome = 'active')   as missing_count,
-  (select count(*) from change_proposals cp
-     where cp.project_id = p.id and cp.status = 'pending')                                  as pending_changes,
-  (select count(*) from question_rounds qr
-     where qr.project_id = p.id and qr.status = 'sent')                                     as awaiting_client_answers,
-  (select fb.version from final_briefs fb
-     where fb.project_id = p.id and fb.status <> 'superseded')                              as active_brief_version,
-  (select fb.status from final_briefs fb
-     where fb.project_id = p.id and fb.status <> 'superseded')                              as active_brief_status,
-  (select count(*) from requirements r
-     where r.project_id = p.id and r.category = 'confirmed' and r.scope_outcome = 'active') as confirmed_count,
-  (select count(*) from final_briefs fb
-     where fb.project_id = p.id and fb.status = 'shared')                                   as shared_draft_count
-from projects p
-left join clients c on c.id = p.client_id;
 
 grant execute on function create_next_draft(uuid, uuid, jsonb, text, uuid) to service_role;
 grant execute on function share_draft(uuid, uuid, text) to service_role;
