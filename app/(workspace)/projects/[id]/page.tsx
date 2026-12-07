@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import WorkspaceShell, {
-  normalizeWorkspaceTab,
-} from "@/components/workspace/WorkspaceShell";
+import WorkspaceShell from "@/components/workspace/WorkspaceShell";
+import { normalizeWorkspaceTab } from "@/lib/workspace-tabs";
 import { getCurrentBuilder } from "@/lib/auth/session";
-import { getWorkspaceProjectBundle } from "@/lib/db";
+import { getNotificationFeed, getWorkspaceProjectBundle } from "@/lib/db";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,10 +27,16 @@ export default async function ProjectWorkspacePage({
   }
 
   let bundle: Awaited<ReturnType<typeof getWorkspaceProjectBundle>> = null;
+  let unreadNotificationsCount = 0;
   let error: string | null = null;
 
   try {
-    bundle = await getWorkspaceProjectBundle(id, builder.id);
+    const [loadedBundle, feed] = await Promise.all([
+      getWorkspaceProjectBundle(id, builder.id),
+      getNotificationFeed(builder.id).catch(() => ({ items: [], unreadCount: 0 })),
+    ]);
+    bundle = loadedBundle;
+    unreadNotificationsCount = feed.unreadCount;
   } catch (err) {
     console.error("ProjectWorkspacePage load error:", err);
     error = "Unable to load project workspace right now.";
@@ -45,6 +50,7 @@ export default async function ProjectWorkspacePage({
     <WorkspaceShell
       bundle={bundle}
       initialTab={normalizeWorkspaceTab(sp.tab)}
+      unreadNotificationsCount={unreadNotificationsCount}
       error={error}
     />
   );

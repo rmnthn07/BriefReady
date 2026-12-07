@@ -170,7 +170,7 @@ export async function POST(
       await db.from('project_events').insert({
         project_id: link.project_id,
         builder_id: projRes.data.builder_id,
-        event_type: 'responses_submitted',
+        event_type: 'responses_received',
         detail: {
           round_id: roundRes.data.id,
           round_no: roundRes.data.round_no,

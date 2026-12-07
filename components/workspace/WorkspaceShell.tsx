@@ -96,10 +96,12 @@ const STAGE_LABEL: Record<ProjectStatus, string> = {
 export default function WorkspaceShell({
   bundle: initialBundle,
   initialTab,
+  unreadNotificationsCount = 0,
   error = null,
 }: {
   bundle: WorkspaceProjectBundle | null;
   initialTab: WorkspaceTab;
+  unreadNotificationsCount?: number;
   error?: string | null;
 }) {
   const router = useRouter();
@@ -515,11 +517,20 @@ export default function WorkspaceShell({
           })()}
           <Link
             href="/approvals"
-            aria-label="Approvals and updates"
+            aria-label={
+              unreadNotificationsCount > 0
+                ? `Approvals and updates (${unreadNotificationsCount} unread)`
+                : "Approvals and updates"
+            }
             title="Approvals and updates"
-            className="grid h-11 w-11 place-items-center rounded-full bg-white text-ink shadow-pill transition-transform hover:-translate-y-0.5"
+            className="relative grid h-11 w-11 place-items-center rounded-full bg-white text-ink shadow-pill transition-transform hover:-translate-y-0.5"
           >
             <Bell size={16} />
+            {unreadNotificationsCount > 0 ? (
+              <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-ink px-1 text-[9px] font-semibold text-white">
+                {unreadNotificationsCount > 9 ? "9+" : unreadNotificationsCount}
+              </span>
+            ) : null}
           </Link>
         </div>
       </header>

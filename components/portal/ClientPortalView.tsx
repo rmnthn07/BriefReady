@@ -133,6 +133,16 @@ export function ClientPortalView({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [briefAction, setBriefAction] = useState<
+    'approve' | 'request_changes' | 'reject' | null
+  >(null);
+  const [clientName, setClientName] = useState('');
+  const [feedbackText, setFeedbackText] = useState('');
+  const [briefBusy, setBriefBusy] = useState(false);
+  const [briefError, setBriefError] = useState<string | null>(null);
+  const [briefResultMessage, setBriefResultMessage] = useState<string | null>(null);
+  const [briefStatusOverride, setBriefStatusOverride] = useState<string | null>(null);
+
   function getAnswer(qId: string) {
     return answers[qId] ?? { answerText: '', selectedOptions: [], urlsText: '' };
   }
@@ -202,7 +212,135 @@ export function ClientPortalView({
     }
   }
 
-  const activity = getActivityMessage(projectStatus, brief);
+  const effectiveBrief = brief
+    ? { ...brief, status: briefStatusOverride ?? brief.status }
+    : null;
+
+  async function handleApproveBrief(e: FormEvent) {
+    e.preventDefault();
+    if (!effectiveBrief || briefBusy) return;
+    if (!clientName.trim()) {
+      setBriefError('Please enter your name to approve.');
+      return;
+    }
+    setBriefBusy(true);
+    setBriefError(null);
+    try {
+      const res = await fetch(
+        `/api/public/briefs/${encodeURIComponent(token)}/approve`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approverName: clientName.trim() }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        status?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error ?? 'Unable to approve the brief.');
+      }
+      setBriefStatusOverride(data.status ?? 'final');
+      setBriefAction(null);
+      setBriefResultMessage(
+        data.status === 'final'
+          ? 'Brief approved and finalised. Thank you!'
+          : 'Your approval has been recorded.'
+      );
+      router.refresh();
+    } catch (err) {
+      setBriefError(
+        err instanceof Error ? err.message : 'Unable to approve the brief.'
+      );
+    } finally {
+      setBriefBusy(false);
+    }
+  }
+
+  async function handleRequestChanges(e: FormEvent) {
+    e.preventDefault();
+    if (!effectiveBrief || briefBusy) return;
+    if (!feedbackText.trim()) {
+      setBriefError('Please describe the changes you would like.');
+      return;
+    }
+    setBriefBusy(true);
+    setBriefError(null);
+    try {
+      const res = await fetch(
+        `/api/public/briefs/${encodeURIComponent(token)}/request-changes`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            comment: feedbackText.trim(),
+            authorName: clientName.trim() || null,
+          }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        status?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error ?? 'Unable to submit your change request.');
+      }
+      setBriefStatusOverride(data.status ?? effectiveBrief.status);
+      setBriefAction(null);
+      setFeedbackText('');
+      setBriefResultMessage(
+        'Your feedback has been sent to the builder.'
+      );
+      router.refresh();
+    } catch (err) {
+      setBriefError(
+        err instanceof Error ? err.message : 'Unable to submit your change request.'
+      );
+    } finally {
+      setBriefBusy(false);
+    }
+  }
+
+  async function handleRejectBrief(e: FormEvent) {
+    e.preventDefault();
+    if (!effectiveBrief || briefBusy) return;
+    setBriefBusy(true);
+    setBriefError(null);
+    try {
+      const res = await fetch(
+        `/api/public/briefs/${encodeURIComponent(token)}/reject`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            reason: feedbackText.trim() || null,
+            authorName: clientName.trim() || null,
+          }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        status?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error ?? 'Unable to reject the brief.');
+      }
+      setBriefStatusOverride(data.status ?? 'rejected');
+      setBriefAction(null);
+      setFeedbackText('');
+      setBriefResultMessage('Brief rejected. The builder has been notified.');
+      router.refresh();
+    } catch (err) {
+      setBriefError(
+        err instanceof Error ? err.message : 'Unable to reject the brief.'
+      );
+    } finally {
+      setBriefBusy(false);
+    }
+  }
+
+  const activity = getActivityMessage(projectStatus, effectiveBrief);
 
   return (
     <div className="min-h-dvh bg-canvas px-3 py-4 md:px-6 md:py-6">
@@ -412,30 +550,30 @@ export function ClientPortalView({
             </Card>
 
             {/* Final brief view (when shared / awaiting_client / final) */}
-            {brief ? (
+            {effectiveBrief ? (
               <Card className="space-y-5 p-6">
                 <div className="border-b border-line pb-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-display text-[18px] font-semibold text-ink">
-                      {brief.title}
+                      {effectiveBrief.title}
                     </h2>
                     <span className="rounded-full bg-tray px-2.5 py-0.5 text-[11px] font-medium text-muted">
-                      v{brief.version}
+                      v{effectiveBrief.version}
                     </span>
                   </div>
-                  {brief.summary && (
+                  {effectiveBrief.summary && (
                     <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
-                      {brief.summary}
+                      {effectiveBrief.summary}
                     </p>
                   )}
-                  {brief.noteToClient && (
+                  {effectiveBrief.noteToClient && (
                     <div className="mt-3 rounded-xl border border-line bg-tray/50 px-3.5 py-2.5 text-[12px] text-ink">
                       <span className="font-medium text-muted">Note from builder: </span>
-                      {brief.noteToClient}
+                      {effectiveBrief.noteToClient}
                     </div>
                   )}
                 </div>
-                {brief.sections.map((section) => (
+                {effectiveBrief.sections.map((section) => (
                   <section key={section.heading} className="space-y-2">
                     <h3 className="text-[13px] font-semibold text-ink">
                       {section.heading}
@@ -452,6 +590,235 @@ export function ClientPortalView({
                     </ul>
                   </section>
                 ))}
+
+                {briefResultMessage && (
+                  <div className="flex items-center gap-2 rounded-2xl border border-line bg-tray/60 px-4 py-3 text-[12px] font-medium text-ink">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#37694b]" />
+                    <span>{briefResultMessage}</span>
+                  </div>
+                )}
+
+                {effectiveBrief.status === 'awaiting_client' && (
+                  <div className="space-y-4 border-t border-line pt-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={briefBusy}
+                        onClick={() => {
+                          setBriefAction('approve');
+                          setBriefError(null);
+                        }}
+                        className={cn(
+                          'rounded-full px-4 py-2 text-[12px] font-semibold transition',
+                          briefAction === 'approve'
+                            ? 'bg-ink text-white'
+                            : 'bg-ink text-white hover:opacity-90'
+                        )}
+                      >
+                        Approve brief
+                      </button>
+                      <button
+                        type="button"
+                        disabled={briefBusy}
+                        onClick={() => {
+                          setBriefAction('request_changes');
+                          setBriefError(null);
+                        }}
+                        className="rounded-full border border-line bg-white px-4 py-2 text-[12px] font-medium text-ink shadow-pill transition hover:bg-tray"
+                      >
+                        Suggest changes
+                      </button>
+                      <button
+                        type="button"
+                        disabled={briefBusy}
+                        onClick={() => {
+                          setBriefAction('reject');
+                          setBriefError(null);
+                        }}
+                        className="rounded-full border border-line bg-white px-4 py-2 text-[12px] font-medium text-muted transition hover:bg-tray hover:text-ink"
+                      >
+                        Reject
+                      </button>
+                    </div>
+
+                    {briefAction === 'approve' && (
+                      <form
+                        onSubmit={(e) => void handleApproveBrief(e)}
+                        className="space-y-3 rounded-2xl border border-line bg-tray/40 p-4"
+                      >
+                        <label className="block text-[12px] font-medium text-ink">
+                          Your full name to confirm approval
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={clientName}
+                          onChange={(e) => setClientName(e.target.value)}
+                          placeholder="e.g. Asha Mehta"
+                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[13px] text-ink outline-none focus:border-ink"
+                        />
+                        {briefError && (
+                          <p role="alert" className="text-[12px] text-ink">
+                            {briefError}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="submit"
+                            disabled={briefBusy || !clientName.trim()}
+                            className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
+                          >
+                            {briefBusy ? 'Approving…' : 'Confirm approval'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={briefBusy}
+                            onClick={() => setBriefAction(null)}
+                            className="rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-muted"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {briefAction === 'request_changes' && (
+                      <form
+                        onSubmit={(e) => void handleRequestChanges(e)}
+                        className="space-y-3 rounded-2xl border border-line bg-tray/40 p-4"
+                      >
+                        <label className="block text-[12px] font-medium text-ink">
+                          What changes would you like?
+                        </label>
+                        <textarea
+                          required
+                          rows={3}
+                          value={feedbackText}
+                          onChange={(e) => setFeedbackText(e.target.value)}
+                          placeholder="Describe the updates needed…"
+                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[13px] text-ink outline-none focus:border-ink"
+                        />
+                        <input
+                          type="text"
+                          value={clientName}
+                          onChange={(e) => setClientName(e.target.value)}
+                          placeholder="Your name (optional)"
+                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[12px] text-ink outline-none focus:border-ink"
+                        />
+                        {briefError && (
+                          <p role="alert" className="text-[12px] text-ink">
+                            {briefError}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="submit"
+                            disabled={briefBusy || !feedbackText.trim()}
+                            className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
+                          >
+                            {briefBusy ? 'Sending…' : 'Send change request'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={briefBusy}
+                            onClick={() => setBriefAction(null)}
+                            className="rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-muted"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {briefAction === 'reject' && (
+                      <form
+                        onSubmit={(e) => void handleRejectBrief(e)}
+                        className="space-y-3 rounded-2xl border border-line bg-tray/40 p-4"
+                      >
+                        <label className="block text-[12px] font-medium text-ink">
+                          Reason for rejecting (optional)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={feedbackText}
+                          onChange={(e) => setFeedbackText(e.target.value)}
+                          placeholder="Share why you are rejecting this version…"
+                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[13px] text-ink outline-none focus:border-ink"
+                        />
+                        <input
+                          type="text"
+                          value={clientName}
+                          onChange={(e) => setClientName(e.target.value)}
+                          placeholder="Your name (optional)"
+                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[12px] text-ink outline-none focus:border-ink"
+                        />
+                        {briefError && (
+                          <p role="alert" className="text-[12px] text-ink">
+                            {briefError}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="submit"
+                            disabled={briefBusy}
+                            className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
+                          >
+                            {briefBusy ? 'Submitting…' : 'Confirm reject'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={briefBusy}
+                            onClick={() => setBriefAction(null)}
+                            className="rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-muted"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                {effectiveBrief.status === 'shared' && (
+                  <div className="space-y-3 border-t border-line pt-4">
+                    <form
+                      onSubmit={(e) => void handleRequestChanges(e)}
+                      className="space-y-2.5"
+                    >
+                      <label className="block text-[12px] font-medium text-ink">
+                        Suggest changes or leave feedback on this draft
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={feedbackText}
+                        onChange={(e) => setFeedbackText(e.target.value)}
+                        placeholder="Share feedback with the builder…"
+                        className="w-full rounded-xl border border-line bg-tray/35 px-3.5 py-2 text-[13px] text-ink outline-none focus:border-ink"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={clientName}
+                          onChange={(e) => setClientName(e.target.value)}
+                          placeholder="Your name (optional)"
+                          className="min-w-[180px] flex-1 rounded-xl border border-line bg-white px-3.5 py-2 text-[12px] text-ink outline-none focus:border-ink"
+                        />
+                        <button
+                          type="submit"
+                          disabled={briefBusy || !feedbackText.trim()}
+                          className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
+                        >
+                          {briefBusy ? 'Sending…' : 'Send feedback'}
+                        </button>
+                      </div>
+                      {briefError && (
+                        <p role="alert" className="text-[12px] text-ink">
+                          {briefError}
+                        </p>
+                      )}
+                    </form>
+                  </div>
+                )}
               </Card>
             ) : (
               /* Read-only current project scope while builder is reconciling / updating */

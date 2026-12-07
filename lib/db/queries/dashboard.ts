@@ -702,11 +702,11 @@ export async function getInsightsData(
       .eq('status', 'final')
       .not('finalised_at', 'is', null),
     db
-      .from('share_links')
-      .select('created_at, submitted_at, revoked, projects!inner(builder_id, archived_at)')
+      .from('question_rounds')
+      .select('sent_at, answered_at, created_at, status, projects!inner(builder_id, archived_at)')
       .eq('projects.builder_id', builderId)
       .is('projects.archived_at', null)
-      .eq('kind', 'questions'),
+      .in('status', ['sent', 'answered']),
   ]);
 
   if (briefsRes.error) {
@@ -734,14 +734,14 @@ export async function getInsightsData(
 
   const questionLinks = (linksRes.data ?? []).map((row) => {
     const r = row as {
+      sent_at: string | null;
+      answered_at: string | null;
       created_at: string;
-      submitted_at: string | null;
-      revoked: boolean;
     };
     return {
-      created_at: r.created_at,
-      submitted_at: r.submitted_at,
-      revoked: r.revoked,
+      created_at: r.sent_at ?? r.created_at,
+      submitted_at: r.answered_at,
+      revoked: false,
     };
   });
 
