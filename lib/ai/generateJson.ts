@@ -9,7 +9,7 @@ import {
 
 export { AiValidationError };
 
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 
 interface ProviderSettings {
@@ -155,13 +155,13 @@ async function callGroq(
 
   const responseFormat = settings.jsonSchema
     ? {
-        type: "json_schema",
-        json_schema: {
-          name: settings.schemaName,
-          strict: true,
-          schema: settings.jsonSchema,
-        },
-      }
+      type: "json_schema",
+      json_schema: {
+        name: settings.schemaName,
+        strict: true,
+        schema: settings.jsonSchema,
+      },
+    }
     : { type: "json_object" };
 
   const messages: Array<{ role: "system" | "user"; content: string }> = [];
@@ -180,6 +180,7 @@ async function callGroq(
       model,
       temperature: settings.temperature,
       max_tokens: settings.maxOutputTokens,
+      ...(model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
       response_format: responseFormat,
       messages,
     }),
