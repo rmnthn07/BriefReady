@@ -170,7 +170,7 @@ export function SendQuestionsModal({
           <div>
             <h2
               id="send-questions-title"
-              className="font-heading text-[18px] font-semibold tracking-tight text-ink"
+              className="font-display text-[18px] font-semibold tracking-tight text-ink"
             >
               Send Round {round.round_no}
             </h2>

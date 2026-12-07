@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronRight, Flag, MoreHorizontal } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronRight, Flag, MoreHorizontal, Trash2 } from "lucide-react";
 import type { ProjectRow, RequirementCategory, RequirementKind, RequirementRow } from "@/lib/db";
 import { findRanges } from "@/lib/highlight/findRanges";
 import { cn } from "@/lib/cn";
@@ -275,7 +275,7 @@ export default function BriefTab({
 
       <section aria-label="Overview">
         <h2 className="mb-2 text-[12px] font-semibold text-ink">Overview</h2>
-        <div className="rounded-xl bg-[#f3f2ef] px-4 py-3 text-[12px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(20,20,20,0.05)]">
+        <div className="rounded-xl bg-tray/80 px-4 py-3 text-[12px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(20,20,20,0.05)]">
           {project.overview?.trim() || <span className="text-muted">To be confirmed</span>}
         </div>
       </section>
@@ -369,7 +369,7 @@ export default function BriefTab({
                                   className={fieldClass}
                                 />
                               </label>
-                              {actionErrors[item.id] ? <p role="alert" className="text-[10px] text-[#a34335]">{actionErrors[item.id]}</p> : null}
+                              {actionErrors[item.id] ? <p role="alert" className="flex items-center gap-1.5 text-[10px] text-ink"><AlertCircle size={12} className="shrink-0 text-muted" />{actionErrors[item.id]}</p> : null}
                               <div className="flex justify-end gap-2">
                                 <button type="button" onClick={() => setEditDraft(null)} disabled={busy} className="rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-muted hover:bg-tray disabled:opacity-50">Cancel</button>
                                 <button type="submit" disabled={busy || !editDraft.description.trim()} className="rounded-lg bg-ink px-3 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50">{busy ? "Saving…" : "Save changes"}</button>
@@ -378,17 +378,17 @@ export default function BriefTab({
                           ) : (
                             <>
                               {item.category === "missing" ? (
-                                <div className="mt-3 border-l-2 border-[#d8d7d2] py-0.5 pl-3 text-[11px] text-muted">No source text. Not mentioned in the request.</div>
+                                <div className="mt-3 border-l-2 border-line py-0.5 pl-3 text-[11px] text-muted">No source text. Not mentioned in the request.</div>
                               ) : item.evidence_source === "client_response" && item.evidence_quote ? (
                                 <div className="mt-3 border-l-2 border-[#9abda4] py-0.5 pl-3 text-[11px] leading-relaxed text-ink">
                                   From client answer: “{item.evidence_quote}”
                                 </div>
                               ) : item.evidence_quote ? (
-                                <div className={cn("mt-3 border-l-2 py-0.5 pl-3 text-[11px] leading-relaxed", unmatched ? "border-[#d8d7d2] text-muted" : "border-[#9abda4] text-ink")}>
+                                <div className={cn("mt-3 border-l-2 py-0.5 pl-3 text-[11px] leading-relaxed", unmatched ? "border-line text-muted" : "border-[#9abda4] text-ink")}>
                                   Evidence: “{item.evidence_quote}”{unmatched ? <span className="text-muted"> · not found in the request.</span> : null}
                                 </div>
                               ) : (
-                                <div className="mt-3 border-l-2 border-[#d8d7d2] py-0.5 pl-3 text-[11px] text-muted">No source text. Not mentioned in the request.</div>
+                                <div className="mt-3 border-l-2 border-line py-0.5 pl-3 text-[11px] text-muted">No source text. Not mentioned in the request.</div>
                               )}
                               {item.clarification_note ? <p className="mt-3 text-[11px] leading-relaxed text-ink">{item.clarification_note}</p> : null}
                               <div className="mt-3 flex flex-wrap gap-1.5">
@@ -434,8 +434,9 @@ export default function BriefTab({
                                             setMenuOpenId(null);
                                             setPendingConfirmation({ type: "delete", id: item.id });
                                           }}
-                                          className="w-full rounded px-2.5 py-1.5 text-left text-[10px] text-[#9b4337] hover:bg-[#fbf0ed] disabled:cursor-not-allowed disabled:text-muted disabled:opacity-55"
+                                          className="flex w-full items-center gap-1.5 rounded px-2.5 py-1.5 text-left text-[10px] text-ink hover:bg-tray disabled:cursor-not-allowed disabled:text-muted disabled:opacity-55"
                                         >
+                                          <Trash2 size={11} className="shrink-0 text-muted" />
                                           Delete
                                         </button>
                                       </span>
@@ -443,22 +444,23 @@ export default function BriefTab({
                                   ) : null}
                                 </div>
                               </div>
-                              {flagErrors[item.id] ? <p role="alert" className="mt-2 text-[10px] text-[#a34335]">{flagErrors[item.id]}</p> : null}
-                              {actionErrors[item.id] ? <p role="alert" className="mt-2 text-[10px] text-[#a34335]">{actionErrors[item.id]}</p> : null}
+                              {flagErrors[item.id] ? <p role="alert" className="mt-2 flex items-center gap-1.5 text-[10px] text-ink"><AlertCircle size={12} className="shrink-0 text-muted" />{flagErrors[item.id]}</p> : null}
+                              {actionErrors[item.id] ? <p role="alert" className="mt-2 flex items-center gap-1.5 text-[10px] text-ink"><AlertCircle size={12} className="shrink-0 text-muted" />{actionErrors[item.id]}</p> : null}
                               {pending ? (
-                                <div role="alertdialog" aria-label={pending.type === "delete" ? "Confirm deletion" : "Confirm reclassification"} className="mt-3 rounded-lg border border-[#ddd5c6] bg-[#faf8f4] px-3 py-3">
+                                <div role="alertdialog" aria-label={pending.type === "delete" ? "Confirm deletion" : "Confirm reclassification"} className="mt-3 rounded-lg border border-line bg-tray/70 px-3 py-3">
                                   <p className="text-[11px] font-medium text-ink">
                                     {pending.type === "remove-evidence" ? "This removes the evidence quote." : `Delete ${item.req_key} permanently? This cannot be undone.`}
                                   </p>
-                                  {pending.type === "remove-evidence" && actionErrors[item.id] ? <p role="alert" className="mt-2 text-[10px] text-[#a34335]">{actionErrors[item.id]}</p> : null}
+                                  {pending.type === "remove-evidence" && actionErrors[item.id] ? <p role="alert" className="mt-2 flex items-center gap-1.5 text-[10px] text-ink"><AlertCircle size={12} className="shrink-0 text-muted" />{actionErrors[item.id]}</p> : null}
                                   <div className="mt-2 flex justify-end gap-2">
                                     <button type="button" disabled={busy} onClick={() => { setPendingConfirmation(null); setActionErrors((current) => ({ ...current, [item.id]: "" })); }} className="rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-muted hover:bg-white disabled:opacity-50">Cancel</button>
                                     <button
                                       type="button"
                                       disabled={busy}
                                       onClick={() => pending.type === "remove-evidence" ? void applyReclassification(item, "missing") : void deleteItem(item)}
-                                      className={cn("rounded-lg px-3 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50", pending.type === "delete" ? "bg-[#9b4337]" : "bg-ink")}
+                                      className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50"
                                     >
+                                      {pending.type === "delete" ? <Trash2 size={11} /> : null}
                                       {busy ? "Saving…" : pending.type === "remove-evidence" ? "Remove quote and mark Missing" : "Delete requirement"}
                                     </button>
                                   </div>
@@ -499,7 +501,7 @@ export default function BriefTab({
               </select>
             </label>
           </div>
-          {addError ? <p role="alert" className="mt-3 text-[10px] text-[#a34335]">{addError}</p> : null}
+          {addError ? <p role="alert" className="mt-3 flex items-center gap-1.5 text-[10px] text-ink"><AlertCircle size={12} className="shrink-0 text-muted" />{addError}</p> : null}
           <div className="mt-3 flex justify-end gap-2">
             <button type="button" disabled={addBusy} onClick={() => { setAddOpen(false); setAddError(""); }} className="rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-muted hover:bg-tray disabled:opacity-50">Cancel</button>
             <button type="submit" disabled={addBusy || !addDraft.description.trim()} className="rounded-lg bg-ink px-3 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50">{addBusy ? "Adding…" : "Add requirement"}</button>
@@ -529,7 +531,7 @@ export default function BriefTab({
         </section>
       ) : null}
 
-      <button type="button" onClick={() => nextUnresolved(1)} disabled={unresolved === 0} className="fixed bottom-3 left-3 right-3 z-30 rounded-xl bg-ink px-4 py-3 text-[12px] font-semibold text-white disabled:cursor-default disabled:bg-[#999995] md:hidden">
+      <button type="button" onClick={() => nextUnresolved(1)} disabled={unresolved === 0} className="fixed bottom-3 left-3 right-3 z-30 rounded-xl bg-ink px-4 py-3 text-[12px] font-semibold text-white disabled:cursor-default disabled:bg-muted md:hidden">
         Next unresolved ({selectedUnresolvedIndex < 0 ? 0 : selectedUnresolvedIndex + 1} of {unresolved})
       </button>
     </div>

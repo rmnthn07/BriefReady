@@ -4,11 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import {
+  AlertCircle,
   Bell,
   ChevronLeft,
   Flag,
   Lock,
-  Search,
   Sparkles,
   X,
 } from "lucide-react";
@@ -400,7 +400,8 @@ export default function WorkspaceShell({
           <span className="text-[14px] font-semibold text-ink">Projects</span>
         </div>
         <Card className="flex items-center justify-between p-6 text-[12px]">
-          <span className="text-[#b4503e]">
+          <span className="flex items-center gap-2 text-ink">
+            <AlertCircle size={15} className="shrink-0 text-muted" />
             {error ?? "Unable to load project workspace."}
           </span>
           <button
@@ -504,14 +505,6 @@ export default function WorkspaceShell({
             );
           })()}
           <Link
-            href="/projects"
-            aria-label="Search projects"
-            title="Search projects"
-            className="grid h-11 w-11 place-items-center rounded-full bg-white text-ink shadow-pill transition-transform hover:-translate-y-0.5"
-          >
-            <Search size={16} />
-          </Link>
-          <Link
             href="/approvals"
             aria-label="Approvals and updates"
             title="Approvals and updates"
@@ -590,7 +583,7 @@ export default function WorkspaceShell({
 
           <div ref={requestScrollRef} className="min-h-0 flex-1 overflow-y-auto p-5">
             {selectedNotice ? (
-              <div className="mb-4 rounded-xl border border-dashed border-[#c9c8c1] bg-[#f7f6f3] px-3.5 py-3 text-[11px] leading-relaxed text-muted">
+              <div className="mb-4 rounded-xl border border-dashed border-line bg-tray/60 px-3.5 py-3 text-[11px] leading-relaxed text-muted">
                 {selectedNotice}
               </div>
             ) : null}
@@ -739,7 +732,10 @@ export default function WorkspaceShell({
                 </div>
               ) : analyseError ? (
                 <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-line bg-tray/60 p-5 text-[12px] sm:flex-row sm:items-center">
-                  <span className="text-[#b4503e]">{analyseError}</span>
+                  <span className="flex items-center gap-2 text-ink">
+                    <AlertCircle size={14} className="shrink-0 text-muted" />
+                    {analyseError}
+                  </span>
                   <button
                     type="button"
                     onClick={handleAnalyse}
@@ -839,7 +835,7 @@ export default function WorkspaceShell({
             }}
             className="absolute inset-x-0 bottom-0 max-h-[68vh] overflow-y-auto rounded-t-2xl bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 ring-1 ring-black/10"
           >
-            <button type="button" onClick={() => handleSelection(null, "keyboard")} aria-label="Close requirement details" className="mx-auto mb-4 block h-1.5 w-12 rounded-full bg-[#c9c8c1]" />
+            <button type="button" onClick={() => handleSelection(null, "keyboard")} aria-label="Close requirement details" className="mx-auto mb-4 block h-1.5 w-12 rounded-full bg-muted/40" />
             <div className="flex items-start gap-2">
               <span className="mt-0.5 text-[11px] font-semibold text-muted">{selectedRequirement.req_key}</span>
               <h2 className="flex-1 text-[14px] font-semibold leading-snug text-ink">{selectedRequirement.description}</h2>
@@ -847,7 +843,7 @@ export default function WorkspaceShell({
               {selectedRequirement.edited_by_builder ? <span className="shrink-0 rounded-full bg-tray px-2 py-0.5 text-[9px] font-semibold text-muted">Edited</span> : null}
               <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-semibold", selectedRequirement.category === "confirmed" ? "bg-[#e4f0e7] text-[#37694b]" : selectedRequirement.category === "unclear" ? "bg-[#f3ecd9] text-[#796331]" : "bg-[#eeedea] text-[#65645f]")}>{selectedRequirement.category[0].toUpperCase() + selectedRequirement.category.slice(1)}</span>
             </div>
-            <div className={cn("mt-4 border-l-2 py-0.5 pl-3 text-[11px] leading-relaxed", selectedRequirement.evidence_source === "client_response" ? "border-[#9abda4] text-ink" : selectedQuoteMissing ? "border-[#d8d7d2] text-muted" : "border-[#9abda4] text-ink")}>
+            <div className={cn("mt-4 border-l-2 py-0.5 pl-3 text-[11px] leading-relaxed", selectedRequirement.evidence_source === "client_response" ? "border-[#9abda4] text-ink" : selectedQuoteMissing ? "border-line text-muted" : "border-[#9abda4] text-ink")}>
               {selectedRequirement.category === "missing" ? "No source text. Not mentioned in the request." : selectedRequirement.evidence_source === "client_response" ? `From client answer: “${selectedRequirement.evidence_quote ?? ""}”` : selectedQuoteMissing ? `Evidence: “${selectedRequirement.evidence_quote ?? ""}” · not found in the request.` : `Evidence: “${selectedRequirement.evidence_quote ?? ""}”`}
             </div>
             {selectedRequirement.clarification_note ? <p className="mt-3 text-[11px] leading-relaxed text-ink">{selectedRequirement.clarification_note}</p> : null}

@@ -229,7 +229,7 @@ export function UpdatedBriefTab({
               </p>
 
               {entry.clientQuote && (
-                <div className="mt-2.5 border-l-2 border-[#d8d7d2] py-0.5 pl-3 text-[11px] leading-relaxed text-muted">
+                <div className="mt-2.5 border-l-2 border-line py-0.5 pl-3 text-[11px] leading-relaxed text-muted">
                   From client answer: &ldquo;{entry.clientQuote}&rdquo;
                 </div>
               )}

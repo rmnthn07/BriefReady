@@ -686,7 +686,7 @@ export function FinalBriefTab({
                   );
                   setEditDirty(true);
                 }}
-                className="w-full rounded-xl border border-line bg-tray/30 px-3 py-1.5 font-heading text-[18px] font-semibold text-ink outline-none focus:border-ink"
+                className="w-full rounded-xl border border-line bg-tray/30 px-3 py-1.5 font-display text-[18px] font-semibold text-ink outline-none focus:border-ink"
               />
               <textarea
                 rows={2}
@@ -704,7 +704,7 @@ export function FinalBriefTab({
             </>
           ) : (
             <>
-              <h2 className="font-heading text-[18px] font-semibold text-ink">
+              <h2 className="font-display text-[18px] font-semibold text-ink">
                 {content.title ?? projectName}
               </h2>
               {(content.summary ?? content.overview) && (

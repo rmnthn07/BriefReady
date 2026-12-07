@@ -51,6 +51,7 @@ export function ChangeReviewClient({
   const [draftText, setDraftText] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [acceptingAll, setAcceptingAll] = useState(false);
+  const [confirmAcceptRemaining, setConfirmAcceptRemaining] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,6 +124,7 @@ export function ChangeReviewClient({
       }
       const updatedMap = new Map(data.proposals.map((p) => [p.id, p]));
       setProposals((prev) => prev.map((p) => updatedMap.get(p.id) ?? p));
+      setConfirmAcceptRemaining(false);
     } catch (err) {
       setError(
         err instanceof Error
@@ -157,8 +159,8 @@ export function ChangeReviewClient({
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-2rem)] max-w-[920px] flex-col pb-24">
-      <header className="flex flex-wrap items-center justify-between gap-4 pb-5">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-[920px] flex-col">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-4 pb-5">
         <div className="flex items-center gap-3">
           <Link
             href={`/projects/${projectId}?tab=responses`}
@@ -172,7 +174,7 @@ export function ChangeReviewClient({
               Projects / {clientName ?? 'Client'} · Change Review
             </p>
             <div className="flex items-center gap-2.5">
-              <h1 className="font-heading text-[20px] font-semibold tracking-tight text-ink">
+              <h1 className="font-display text-[20px] font-semibold tracking-tight text-ink">
                 {projectName}
               </h1>
               {round && (
@@ -194,13 +196,14 @@ export function ChangeReviewClient({
         )}
       </header>
 
-      {error && (
-        <div className="mb-4 rounded-2xl border border-line bg-white px-4 py-3 text-[12px] text-ink">
-          {error}
-        </div>
-      )}
+      <div className="min-h-0 flex-1 overflow-y-auto pb-6 pr-1">
+        {error && (
+          <div className="mb-4 rounded-2xl border border-line bg-white px-4 py-3 text-[12px] text-ink">
+            {error}
+          </div>
+        )}
 
-      {proposals.length === 0 ? (
+        {proposals.length === 0 ? (
         <div className="rounded-[24px] border border-line bg-white p-10 text-center">
           <p className="text-[14px] font-semibold text-ink">
             No change proposals for this round
@@ -391,24 +394,54 @@ export function ChangeReviewClient({
           })}
         </div>
       )}
+      </div>
 
       {proposals.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-6 py-3.5 backdrop-blur">
-          <div className="mx-auto flex max-w-[920px] flex-wrap items-center justify-between gap-3">
+        <div className="shrink-0 rounded-2xl border border-line bg-white/95 px-5 py-3.5 shadow-card backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[13px] font-medium text-ink">
               {reviewedCount} of {totalCount} reviewed
             </p>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               {!alreadyApplied && (
                 <>
-                  <button
-                    type="button"
-                    disabled={pendingCount === 0 || acceptingAll || applying}
-                    onClick={() => void handleAcceptRemaining()}
-                    className="rounded-full border border-line bg-white px-4 py-2 text-[12px] font-medium text-ink shadow-pill transition hover:bg-tray disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {acceptingAll ? 'Accepting…' : 'Accept remaining'}
-                  </button>
+                  {confirmAcceptRemaining && pendingCount > 0 ? (
+                    <div
+                      role="alertdialog"
+                      aria-label="Confirm accept remaining"
+                      className="flex flex-wrap items-center gap-2 rounded-full border border-line bg-tray px-3.5 py-1.5 text-[12px]"
+                    >
+                      <span className="text-ink">
+                        Accept the {pendingCount} remaining{' '}
+                        {pendingCount === 1 ? 'change' : 'changes'}? You can still review them before Apply.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={acceptingAll}
+                        onClick={() => setConfirmAcceptRemaining(false)}
+                        className="rounded-full px-2.5 py-1 text-[11px] font-medium text-muted hover:bg-white disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={acceptingAll}
+                        onClick={() => void handleAcceptRemaining()}
+                        className="rounded-full bg-ink px-3 py-1 text-[11px] font-semibold text-white disabled:opacity-50"
+                      >
+                        {acceptingAll ? 'Accepting…' : 'Confirm'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={pendingCount === 0 || acceptingAll || applying}
+                      onClick={() => setConfirmAcceptRemaining(true)}
+                      className="rounded-full border border-line bg-white px-4 py-2 text-[12px] font-medium text-ink shadow-pill transition hover:bg-tray disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Accept remaining
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={pendingCount > 0 || applying || acceptingAll}
