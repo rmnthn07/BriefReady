@@ -230,7 +230,7 @@ export interface ResponseRow {
 export interface ChangeProposalRow {
   id: string;
   project_id: string;
-  link_id: string | null;
+  round_id: string | null;
   requirement_id: string | null;
   change_type: ChangeType;
   previous_text: string | null;

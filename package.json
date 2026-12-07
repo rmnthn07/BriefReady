@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --experimental-strip-types --test lib/highlight/findRanges.test.ts"
+    "test": "node --experimental-strip-types --test lib/highlight/findRanges.test.ts lib/ai/analyse.test.ts lib/ai/reconcile.test.ts lib/workspace/briefLogic.test.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.1",
@@ -18,7 +18,9 @@
     "motion": "^11.15.0",
     "next": "^15.1.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

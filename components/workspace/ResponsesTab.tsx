@@ -1,6 +1,10 @@
 'use client';
 
+import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import type {
+  ChangeProposalRow,
   QuestionRoundRow,
   QuestionRow,
   RequirementRow,
@@ -8,25 +12,66 @@ import type {
 } from '@/lib/db/types';
 
 interface ResponsesTabProps {
+  projectId: string;
   rounds: Array<QuestionRoundRow & { questions: QuestionRow[] }>;
   responses: ResponseRow[];
   requirements: RequirementRow[];
+  proposals: ChangeProposalRow[];
 }
 
 export function ResponsesTab({
+  projectId,
   rounds,
   responses,
   requirements,
+  proposals,
 }: ResponsesTabProps) {
+  const router = useRouter();
+  const [reconciling, setReconciling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const visibleRounds = [...rounds]
     .filter((round) => round.status === 'sent' || round.status === 'answered')
     .sort((a, b) => b.round_no - a.round_no);
 
-  const hasAnsweredRound = visibleRounds.some(
+  const latestAnsweredRound = visibleRounds.find(
     (round) => round.status === 'answered'
+  );
+  const latestAnsweredProposals = latestAnsweredRound
+    ? proposals.filter((p) => p.round_id === latestAnsweredRound.id)
+    : [];
+  const isLatestReconciled = Boolean(
+    latestAnsweredRound &&
+      (latestAnsweredRound.reconciled_at !== null ||
+        latestAnsweredProposals.length > 0)
   );
 
   const reqKeyById = new Map(requirements.map((req) => [req.id, req.req_key]));
+
+  async function handleReconcile(roundId: string) {
+    setReconciling(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/reconcile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roundId }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error ?? 'Unable to reconcile client answers.');
+      }
+      router.push(`/projects/${projectId}/review?roundId=${roundId}`);
+      router.refresh();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to reconcile client answers.'
+      );
+      setReconciling(false);
+    }
+  }
 
   if (visibleRounds.length === 0) {
     return (
@@ -41,16 +86,31 @@ export function ResponsesTab({
 
   return (
     <div className="space-y-6">
-      {hasAnsweredRound && (
-        <div className="flex items-center justify-end">
-          <button
-            type="button"
-            disabled
-            title="Available in Reconcile flow"
-            className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Reconcile answers
-          </button>
+      {latestAnsweredRound && (
+        <div className="flex items-center justify-end gap-2">
+          {isLatestReconciled ? (
+            <Link
+              href={`/projects/${projectId}/review?roundId=${latestAnsweredRound.id}`}
+              className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white transition hover:opacity-90"
+            >
+              Review changes
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled={reconciling}
+              onClick={() => void handleReconcile(latestAnsweredRound.id)}
+              className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {reconciling ? 'Reconciling…' : 'Reconcile answers'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-2xl border border-line bg-tray px-4 py-3 text-[12px] text-ink">
+          {error}
         </div>
       )}
 

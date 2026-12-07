@@ -20,6 +20,7 @@ import BriefTab, {
 import QuestionsTab from "@/components/workspace/QuestionsTab";
 import { ResponsesTab } from "@/components/workspace/ResponsesTab";
 import { SendQuestionsModal } from "@/components/workspace/SendQuestionsModal";
+import { UpdatedBriefTab } from "@/components/workspace/UpdatedBriefTab";
 import {
   findRanges,
   type HighlightInputItem,
@@ -417,9 +418,11 @@ export default function WorkspaceShell({
   const selectedNotice = selectedRequirement
     ? selectedRequirement.category === "missing"
       ? `${selectedRequirement.req_key} · ${selectedRequirement.description}. Not mentioned in the request. Nothing is highlighted because there is no source text.`
-      : selectedQuoteMissing
-        ? `${selectedRequirement.req_key} · ${selectedRequirement.description}. Quote not found in the request.`
-        : null
+      : selectedRequirement.evidence_source === "client_response"
+        ? `${selectedRequirement.req_key} · ${selectedRequirement.description}. From client answer: “${selectedRequirement.evidence_quote ?? ""}”.`
+        : selectedQuoteMissing
+          ? `${selectedRequirement.req_key} · ${selectedRequirement.description}. Quote not found in the request.`
+          : null
     : null;
   const briefTabContent = (
     <BriefTab
@@ -783,9 +786,16 @@ export default function WorkspaceShell({
               />
             ) : tab === "responses" ? (
               <ResponsesTab
+                projectId={bundle.project.id}
                 rounds={bundle.questionRounds}
                 responses={bundle.responses}
                 requirements={bundle.requirements}
+                proposals={bundle.proposals}
+              />
+            ) : tab === "updated" ? (
+              <UpdatedBriefTab
+                snapshots={bundle.snapshots}
+                proposals={bundle.proposals}
               />
             ) : (
               <div className="flex h-full min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-tray/40 px-6 py-12 text-center">
@@ -825,8 +835,8 @@ export default function WorkspaceShell({
               {selectedRequirement.edited_by_builder ? <span className="shrink-0 rounded-full bg-tray px-2 py-0.5 text-[9px] font-semibold text-muted">Edited</span> : null}
               <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-semibold", selectedRequirement.category === "confirmed" ? "bg-[#e4f0e7] text-[#37694b]" : selectedRequirement.category === "unclear" ? "bg-[#f3ecd9] text-[#796331]" : "bg-[#eeedea] text-[#65645f]")}>{selectedRequirement.category[0].toUpperCase() + selectedRequirement.category.slice(1)}</span>
             </div>
-            <div className={cn("mt-4 border-l-2 py-0.5 pl-3 text-[11px] leading-relaxed", selectedQuoteMissing ? "border-[#d8d7d2] text-muted" : "border-[#9abda4] text-ink")}>
-              {selectedRequirement.category === "missing" ? "No source text. Not mentioned in the request." : selectedQuoteMissing ? `Evidence: “${selectedRequirement.evidence_quote ?? ""}” · not found in the request.` : `Evidence: “${selectedRequirement.evidence_quote ?? ""}”`}
+            <div className={cn("mt-4 border-l-2 py-0.5 pl-3 text-[11px] leading-relaxed", selectedRequirement.evidence_source === "client_response" ? "border-[#9abda4] text-ink" : selectedQuoteMissing ? "border-[#d8d7d2] text-muted" : "border-[#9abda4] text-ink")}>
+              {selectedRequirement.category === "missing" ? "No source text. Not mentioned in the request." : selectedRequirement.evidence_source === "client_response" ? `From client answer: “${selectedRequirement.evidence_quote ?? ""}”` : selectedQuoteMissing ? `Evidence: “${selectedRequirement.evidence_quote ?? ""}” · not found in the request.` : `Evidence: “${selectedRequirement.evidence_quote ?? ""}”`}
             </div>
             {selectedRequirement.clarification_note ? <p className="mt-3 text-[11px] leading-relaxed text-ink">{selectedRequirement.clarification_note}</p> : null}
             <div className="mt-3 flex flex-wrap gap-1.5"><span className="rounded-full bg-tray px-2 py-1 text-[9px] text-muted">{selectedRequirement.evidence_source === "builder" ? "Added by you" : selectedRequirement.evidence_source === "client_response" ? "From client answer" : selectedRequirement.category === "missing" ? "AI analysis" : "From request"}</span><span className="rounded-full bg-tray px-2 py-1 text-[9px] text-muted">{selectedRequirement.kind}</span></div>

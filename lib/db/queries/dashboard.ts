@@ -1,7 +1,9 @@
 import { getSupabaseAdmin, unwrap, unwrapNullable } from '../client';
 import type {
+  BriefSnapshotRow,
   BuilderDashboardClientRow,
   BuilderDashboardProjectRow,
+  ChangeProposalRow,
   FinalBriefRow,
   ProjectEventRow,
   ProjectRow,
@@ -72,6 +74,8 @@ export interface WorkspaceProjectBundle {
   questionRounds: Array<QuestionRoundRow & { questions: QuestionRow[] }>;
   portalLinkExists: boolean;
   responses: ResponseRow[];
+  proposals: ChangeProposalRow[];
+  snapshots: BriefSnapshotRow[];
 }
 
 export interface BuilderApprovalItem extends FinalBriefRow {
@@ -443,7 +447,7 @@ export async function getWorkspaceProjectBundle(
   if (!project) return null;
 
   const db = getSupabaseAdmin();
-  const [clientRes, reqRes, roundsRes, questionsRes, portalRes] = await Promise.all([
+  const [clientRes, reqRes, roundsRes, questionsRes, portalRes, proposalsRes, snapshotsRes] = await Promise.all([
     project.client_id
       ? db
           .from('clients')
@@ -462,6 +466,8 @@ export async function getWorkspaceProjectBundle(
       .eq('kind', 'portal')
       .eq('revoked', false)
       .maybeSingle(),
+    db.from('change_proposals').select('*').eq('project_id', project.id).order('created_at', { ascending: true }),
+    db.from('brief_snapshots').select('*').eq('project_id', project.id).order('version', { ascending: true }),
   ]);
 
   if (clientRes.error) {
@@ -477,6 +483,8 @@ export async function getWorkspaceProjectBundle(
   if (roundsRes.error) throw new Error(`getWorkspaceProjectBundle:rounds: ${roundsRes.error.message}`);
   if (questionsRes.error) throw new Error(`getWorkspaceProjectBundle:questions: ${questionsRes.error.message}`);
   if (portalRes.error) throw new Error(`getWorkspaceProjectBundle:portalLink: ${portalRes.error.message}`);
+  if (proposalsRes.error) throw new Error(`getWorkspaceProjectBundle:proposals: ${proposalsRes.error.message}`);
+  if (snapshotsRes.error) throw new Error(`getWorkspaceProjectBundle:snapshots: ${snapshotsRes.error.message}`);
 
   const roundIds = ((roundsRes.data ?? []) as QuestionRoundRow[]).map((r) => r.id);
   let responses: ResponseRow[] = [];
@@ -523,6 +531,8 @@ export async function getWorkspaceProjectBundle(
     questionRounds,
     portalLinkExists: Boolean(portalRes.data),
     responses,
+    proposals: (proposalsRes.data ?? []) as ChangeProposalRow[],
+    snapshots: (snapshotsRes.data ?? []) as BriefSnapshotRow[],
   };
 }
 
