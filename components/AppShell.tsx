@@ -8,6 +8,7 @@ import Header from "@/components/Header";
 import { RevealContext } from "@/lib/RevealContext";
 import { T } from "@/lib/timing";
 import { resolveNavFromPathname } from "@/lib/data";
+import { useSidebarCollapse } from "@/lib/useSidebarCollapse";
 import type { CurrentBuilder } from "@/lib/auth/session";
 import type { NotificationFeed } from "@/lib/db";
 
@@ -35,6 +36,7 @@ export default function AppShell({
   const [revealed, setRevealed] = useState(false);
   const [introDone, setIntroDone] = useState(false);
   const [runKey, setRunKey] = useState(0);
+  const { isCollapsed, toggle: toggleSidebar } = useSidebarCollapse();
 
   // Replay intro when restored from browser back/forward cache (bfcache)
   useEffect(() => {
@@ -239,12 +241,14 @@ export default function AppShell({
           className="relative z-50"
           style={{ clipPath: "circle(0px at 0px 0px)" }}
         >
-          <div className="mx-3 mt-3 min-h-[calc(100vh-12px)] rounded-t-[32px] bg-frame">
-            <div className="mx-auto flex max-w-[1440px] gap-10 px-6 pb-8 pt-5">
+          <div className="mx-3 mt-3 min-h-[calc(100vh-12px)] rounded-t-[32px] bg-frame overflow-x-clip">
+            <div className="mx-auto flex max-w-[1440px] gap-6 md:gap-10 px-6 pb-8 pt-5">
               <Sidebar
                 active={activeNav}
                 approvalsCount={approvalsCount}
                 builder={builder}
+                isCollapsed={isCollapsed}
+                onToggle={toggleSidebar}
               />
               <div className="min-w-0 flex-1 pr-2">
                 <Header
