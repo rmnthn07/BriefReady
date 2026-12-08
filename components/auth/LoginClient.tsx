@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import gsap from "gsap";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import Logo from "@/components/Logo";
 import LoginVideoPanel from "@/components/auth/LoginVideoPanel";
@@ -80,6 +81,12 @@ export default function LoginClient() {
 
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const forgotWrapperRef = useRef<HTMLDivElement>(null);
+  const leftColRef = useRef<HTMLDivElement>(null);
+  const logoWrapRef = useRef<HTMLDivElement>(null);
+  const coverRef = useRef<HTMLDivElement>(null);
+  const revealLayerRef = useRef<HTMLDivElement>(null);
+  const formContentRef = useRef<HTMLDivElement>(null);
+  const switchingRef = useRef(false);
 
   useEffect(() => {
     const code = searchParams.get("error");
@@ -115,9 +122,101 @@ export default function LoginClient() {
   }, [showForgotPopover]);
 
   function switchMode(nextMode: AuthMode) {
+    if (switchingRef.current || nextMode === mode) return;
     setError(null);
     setShowForgotPopover(false);
-    setMode(nextMode);
+
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const leftEl = leftColRef.current;
+    const coverEl = coverRef.current;
+    const revealEl = revealLayerRef.current;
+    const contentEl = formContentRef.current;
+
+    if (reduced || !leftEl || !coverEl || !revealEl || !contentEl) {
+      setMode(nextMode);
+      return;
+    }
+
+    switchingRef.current = true;
+
+    const leftRect = leftEl.getBoundingClientRect();
+    const logoRect = logoWrapRef.current?.getBoundingClientRect();
+    const cx = logoRect
+      ? logoRect.left - leftRect.left + logoRect.width / 2
+      : leftRect.width / 2;
+    const cy = logoRect
+      ? logoRect.top - leftRect.top + logoRect.height / 2
+      : leftRect.height / 2;
+    const radius =
+      Math.hypot(
+        Math.max(cx, leftRect.width - cx),
+        Math.max(cy, leftRect.height - cy)
+      ) + 32;
+
+    gsap.killTweensOf([coverEl, revealEl, contentEl]);
+    gsap.set(coverEl, {
+      opacity: 1,
+      zIndex: 30,
+      clipPath: `circle(0px at ${cx}px ${cy}px)`,
+    });
+
+    gsap.to(coverEl, {
+      clipPath: `circle(${radius}px at ${cx}px ${cy}px)`,
+      duration: 0.36,
+      ease: "power2.inOut",
+      onComplete: () => {
+        setMode(nextMode);
+        requestAnimationFrame(() => {
+          const items = gsap.utils.toArray<HTMLElement>(
+            "[data-reveal]",
+            contentEl
+          );
+
+          gsap.set(coverEl, { zIndex: 10 });
+          gsap.set(revealEl, {
+            clipPath: `circle(0px at ${cx}px ${cy}px)`,
+          });
+          gsap.set(items, {
+            opacity: 0,
+            y: 14,
+            filter: "blur(6px)",
+          });
+
+          const tl = gsap.timeline({
+            onComplete: () => {
+              gsap.set(revealEl, { clipPath: "none" });
+              gsap.set(coverEl, { opacity: 0, clipPath: "none", zIndex: 30 });
+              switchingRef.current = false;
+            },
+          });
+
+          tl.to(
+            revealEl,
+            {
+              clipPath: `circle(${radius}px at ${cx}px ${cy}px)`,
+              duration: 0.5,
+              ease: "power2.inOut",
+            },
+            0
+          ).to(
+            items,
+            {
+              opacity: 1,
+              y: 0,
+              filter: "blur(0px)",
+              duration: 0.55,
+              stagger: 0.04,
+              ease: "power3.out",
+              clearProps: "filter,transform",
+            },
+            0.12
+          );
+        });
+      },
+    });
   }
 
   function handleGoogle() {
@@ -213,28 +312,55 @@ export default function LoginClient() {
     <div className="login-theme min-h-dvh w-full">
       <div className="login-card flex min-h-dvh w-full flex-col justify-center overflow-hidden min-[900px]:grid min-[900px]:grid-cols-[48%_52%]">
         {/* Left column: form */}
-        <div className="flex flex-col justify-center px-6 py-8 min-[480px]:px-10 min-[480px]:py-10 min-[900px]:px-12 min-[1100px]:px-16">
-          <div className="mx-auto w-full max-w-[400px]">
+        <div
+          ref={leftColRef}
+          className="relative overflow-hidden bg-[var(--login-card)]"
+        >
+          {/* Colour cover overlay scoped strictly to the left column */}
+          <div
+            ref={coverRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 opacity-0"
+            style={{
+              background:
+                "radial-gradient(circle at 35% 25%, #2563EB 0%, #1D4ED8 45%, #11233b 100%)",
+            }}
+          />
+
+          <div
+            ref={revealLayerRef}
+            className="relative z-20 flex h-full w-full flex-col justify-center bg-[var(--login-card)] px-6 py-8 min-[480px]:px-10 min-[480px]:py-10 min-[900px]:px-12 min-[1100px]:px-16"
+          >
+            <div
+              ref={formContentRef}
+              className="mx-auto w-full max-w-[400px]"
+            >
             {/* 1. Dashboard logo */}
-            <div className="mb-6">
+            <div ref={logoWrapRef} className="mb-6 inline-block">
               <Logo size={40} className="text-[#1e3a5f]" />
             </div>
 
             {mode === "signin" ? (
               <>
                 {/* 2. Heading */}
-                <h1 className="font-display text-[30px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--login-ink)]">
+                <h1
+                  data-reveal
+                  className="font-display text-[30px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--login-ink)]"
+                >
                   Welcome back
                 </h1>
 
                 {/* 3. Subline */}
-                <p className="mt-2 text-[14px] leading-relaxed text-[var(--login-muted)]">
+                <p
+                  data-reveal
+                  className="mt-2 text-[14px] leading-relaxed text-[var(--login-muted)]"
+                >
                   Turn vague client requests into briefs you both approve.
                 </p>
 
                 <form onSubmit={handleSignIn} className="mt-6 flex flex-col gap-4">
                   {/* 4. Email field */}
-                  <div className="flex flex-col gap-1.5">
+                  <div data-reveal className="flex flex-col gap-1.5">
                     <label
                       htmlFor={emailId}
                       className="text-[13px] font-medium text-[var(--login-ink)]"
@@ -256,7 +382,7 @@ export default function LoginClient() {
                   </div>
 
                   {/* 5. Password field */}
-                  <div className="flex flex-col gap-1.5">
+                  <div data-reveal className="flex flex-col gap-1.5">
                     <label
                       htmlFor={passwordId}
                       className="text-[13px] font-medium text-[var(--login-ink)]"
@@ -287,7 +413,7 @@ export default function LoginClient() {
                   </div>
 
                   {/* 6. Remember me + Forgot password */}
-                  <div className="relative flex items-center justify-between pt-0.5">
+                  <div data-reveal className="relative flex items-center justify-between pt-0.5">
                     <label
                       htmlFor={rememberId}
                       className="flex cursor-pointer select-none items-center gap-2 text-[13px] text-[var(--login-ink)]"
@@ -341,6 +467,7 @@ export default function LoginClient() {
 
                   {/* 7. Primary button */}
                   <button
+                    data-reveal
                     type="submit"
                     disabled={busy}
                     className="login-btn-primary mt-1 flex w-full items-center justify-center gap-2 text-[14px] font-semibold disabled:cursor-not-allowed disabled:opacity-70"
@@ -355,7 +482,7 @@ export default function LoginClient() {
                     )}
                   </button>
 
-                  <div className="flex items-center gap-3 py-0.5">
+                  <div data-reveal className="flex items-center gap-3 py-0.5">
                     <span className="h-px flex-1 bg-[var(--login-border)]" />
                     <span className="text-[13px] text-[var(--login-muted)]">
                       Or, Sign in with
@@ -364,6 +491,7 @@ export default function LoginClient() {
                   </div>
 
                   <button
+                    data-reveal
                     type="button"
                     disabled={busy}
                     onClick={handleGoogle}
@@ -375,7 +503,7 @@ export default function LoginClient() {
                 </form>
 
                 {/* 8. Footer */}
-                <p className="mt-6 text-center text-[13px] text-[var(--login-muted)]">
+                <p data-reveal className="mt-6 text-center text-[13px] text-[var(--login-muted)]">
                   Don&apos;t have an account?{" "}
                   <button
                     type="button"
@@ -388,15 +516,15 @@ export default function LoginClient() {
               </>
             ) : (
               <>
-                <h1 className="font-display text-[28px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--login-ink)]">
+                <h1 data-reveal className="font-display text-[28px] font-bold leading-[1.15] tracking-[-0.03em] text-[var(--login-ink)]">
                   Create account
                 </h1>
-                <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--login-muted)]">
+                <p data-reveal className="mt-1.5 text-[14px] leading-relaxed text-[var(--login-muted)]">
                   Set up your BriefReady builder workspace.
                 </p>
 
                 <form onSubmit={handleSignUp} className="mt-5 flex flex-col gap-3">
-                  <div className="flex flex-col gap-1">
+                  <div data-reveal className="flex flex-col gap-1">
                     <label
                       htmlFor={displayNameId}
                       className="text-[13px] font-medium text-[var(--login-ink)]"
@@ -417,7 +545,7 @@ export default function LoginClient() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-1">
+                  <div data-reveal className="flex flex-col gap-1">
                     <label
                       htmlFor={signUpEmailId}
                       className="text-[13px] font-medium text-[var(--login-ink)]"
@@ -438,7 +566,7 @@ export default function LoginClient() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
+                  <div data-reveal className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
                     <div className="flex flex-col gap-1">
                       <label
                         htmlFor={signUpPasswordId}
@@ -507,13 +635,14 @@ export default function LoginClient() {
                   )}
 
                   <button
+                    data-reveal
                     type="submit"
                     disabled={busy}
-                    className="login-btn-primary mt-1 flex w-full items-center justify-center gap-2 text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-70"
+                    className="login-btn-primary mt-1 flex w-full items-center justify-center gap-2 text-[14px] font-semibold disabled:cursor-not-allowed disabled:opacity-70"
                   >
                     {busy ? (
                       <>
-                        <Loader2 size={17} className="animate-spin" aria-hidden="true" />
+                        <Loader2 size={16} className="animate-spin" aria-hidden="true" />
                         <span>Creating account…</span>
                       </>
                     ) : (
@@ -521,7 +650,7 @@ export default function LoginClient() {
                     )}
                   </button>
 
-                  <div className="flex items-center gap-3 py-0.5">
+                  <div data-reveal className="flex items-center gap-3 py-0.5">
                     <span className="h-px flex-1 bg-[var(--login-border)]" />
                     <span className="text-[13px] text-[var(--login-muted)]">
                       Or, Sign up with
@@ -530,17 +659,18 @@ export default function LoginClient() {
                   </div>
 
                   <button
+                    data-reveal
                     type="button"
                     disabled={busy}
                     onClick={handleGoogle}
-                    className="login-btn-secondary flex w-full items-center justify-center gap-2.5 text-[15px] font-medium disabled:cursor-not-allowed disabled:opacity-70"
+                    className="login-btn-secondary flex w-full items-center justify-center gap-2.5 text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-70"
                   >
                     <GoogleIcon />
                     <span>Continue with Google</span>
                   </button>
                 </form>
 
-                <p className="mt-5 text-center text-[13px] text-[var(--login-muted)]">
+                <p data-reveal className="mt-5 text-center text-[13px] text-[var(--login-muted)]">
                   Already have an account?{" "}
                   <button
                     type="button"
@@ -552,6 +682,7 @@ export default function LoginClient() {
                 </p>
               </>
             )}
+            </div>
           </div>
         </div>
 
