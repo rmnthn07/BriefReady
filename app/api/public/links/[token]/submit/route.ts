@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getActiveShareLinkByTokenHash, getSupabaseAdmin } from '@/lib/db';
+import { parseJsonBody, safeLogError } from '@/lib/security/http';
+import { checkRateLimit, getClientIp } from '@/lib/security/rateLimit';
 
 export const runtime = 'nodejs';
 
@@ -21,24 +23,44 @@ const HttpUrlSchema = z
     { message: 'Reference URLs must start with http:// or https://' }
   );
 
-const SubmitSchema = z.object({
-  roundId: z.string().uuid(),
-  answers: z.array(
-    z.object({
-      questionId: z.string().uuid(),
-      answerText: z.string().max(4000).nullable().optional(),
-      selectedOptions: z.array(z.string().max(200)).max(20).optional().default([]),
-      referenceUrls: z.array(HttpUrlSchema).max(10).optional().default([]),
-    })
-  ),
-  extraNote: z.string().max(4000).nullable().optional(),
-});
+const SubmitSchema = z
+  .object({
+    roundId: z.string().uuid(),
+    answers: z
+      .array(
+        z
+          .object({
+            questionId: z.string().uuid(),
+            answerText: z.string().max(4000).nullable().optional(),
+            selectedOptions: z.array(z.string().max(200)).max(20).optional().default([]),
+            referenceUrls: z.array(HttpUrlSchema).max(10).optional().default([]),
+          })
+          .strict()
+      )
+      .max(100),
+    extraNote: z.string().max(4000).nullable().optional(),
+  })
+  .strict();
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ token: string }> }
 ) {
   try {
+    const ip = getClientIp(request);
+    const allowed = await checkRateLimit({
+      scope: 'public:submit',
+      identifier: ip,
+      maxRequests: 30,
+      windowSeconds: 900,
+    });
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Too many submissions. Please try again later.' },
+        { status: 429 }
+      );
+    }
+
     const { token } = await context.params;
     if (!token || token.length < 16) {
       return NextResponse.json({ error: 'Portal link not found.' }, { status: 404 });
@@ -50,13 +72,12 @@ export async function POST(
       return NextResponse.json({ error: 'Portal link not found.' }, { status: 404 });
     }
 
-    const parsed = SubmitSchema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Please check your answers and reference URLs (http/https only).' },
-        { status: 400 }
-      );
-    }
+    const bodyResult = await parseJsonBody(request, SubmitSchema, {
+      maxBytes: 256 * 1024,
+      invalidMessage: 'Please check your answers and reference URLs (http/https only).',
+    });
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = { data: bodyResult.data };
 
     const db = getSupabaseAdmin();
     const roundRes = await db
@@ -180,7 +201,7 @@ export async function POST(
 
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error('POST /api/public/links/[token]/submit error:', error);
+    safeLogError('POST /api/public/links/[token]/submit', error);
     return NextResponse.json(
       { error: 'Unable to submit your answers right now. Please try again.' },
       { status: 500 }

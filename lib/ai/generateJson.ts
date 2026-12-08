@@ -1,11 +1,14 @@
 import "server-only";
 import type { ZodType } from "zod";
+import { getEnv } from "@/lib/env";
 import {
   AiValidationError,
   runJsonPipeline,
   type PromptPair,
   type TokenUsage,
 } from "./pipeline";
+
+const AI_FETCH_TIMEOUT_MS = 45_000;
 
 export { AiValidationError };
 
@@ -81,14 +84,15 @@ async function callGemini(
   model: string,
   settings: ProviderSettings
 ): Promise<ProviderResponse> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const env = getEnv();
+  const apiKey = (env.LLM_PROVIDER === "gemini" ? env.LLM_API_KEY : undefined) ?? env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("Missing GEMINI_API_KEY");
   }
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  )}:generateContent`;
 
   const generationConfig: Record<string, unknown> = {
     temperature: settings.temperature,
@@ -109,8 +113,12 @@ async function callGemini(
 
   const res = await fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(AI_FETCH_TIMEOUT_MS),
   });
 
   if (!res.ok) {
@@ -148,7 +156,8 @@ async function callGroq(
   model: string,
   settings: ProviderSettings
 ): Promise<ProviderResponse> {
-  const apiKey = process.env.GROQ_API_KEY?.trim();
+  const env = getEnv();
+  const apiKey = (env.LLM_PROVIDER === "groq" ? env.LLM_API_KEY : undefined) ?? env.GROQ_API_KEY;
   if (!apiKey) {
     throw new Error("Missing GROQ_API_KEY");
   }
@@ -176,6 +185,7 @@ async function callGroq(
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
+    signal: AbortSignal.timeout(AI_FETCH_TIMEOUT_MS),
     body: JSON.stringify({
       model,
       temperature: settings.temperature,
@@ -216,11 +226,12 @@ async function callGroq(
 
 async function callConfiguredProvider(
   prompt: PromptPair,
-  task: string,
+  _task: string,
   settings: ProviderSettings
 ): Promise<ProviderResponse> {
-  const provider = (process.env.LLM_PROVIDER ?? "gemini").trim().toLowerCase();
-  const configuredModel = process.env.LLM_MODEL?.trim();
+  const env = getEnv();
+  const provider = env.LLM_PROVIDER;
+  const configuredModel = env.LLM_MODEL;
 
   let response: ProviderResponse;
   if (provider === "groq") {
@@ -233,17 +244,13 @@ async function callConfiguredProvider(
         settings
       );
     } catch (primaryErr) {
-      if (process.env.GROQ_API_KEY?.trim()) {
+      if (env.GROQ_API_KEY) {
         response = await callGroq(prompt, DEFAULT_GROQ_MODEL, settings);
       } else {
         throw primaryErr;
       }
     }
   }
-
-  console.debug(
-    `[ai:${task}] provider=${response.provider} prompt_tokens=${response.usage?.promptTokens ?? "n/a"} response_tokens=${response.usage?.responseTokens ?? "n/a"}`
-  );
 
   return response;
 }

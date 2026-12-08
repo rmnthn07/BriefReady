@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { safeLogError } from '@/lib/security/http';
 import { createBuilder, getBuilderByEmailForAuth } from '@/lib/db';
 import {
   OAUTH_SENTINEL_HASH,
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
     setSessionCookie(response, token, expiresAt);
     return response;
   } catch (err) {
-    console.error('GET /api/auth/google/callback error:', err);
+    safeLogError('GET /api/auth/google/callback', err);
     return NextResponse.redirect(`${baseUrl}/login?error=google_callback_failed`);
   }
 }

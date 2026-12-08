@@ -6,6 +6,8 @@ import { AiValidationError, generateJson } from '@/lib/ai/generateJson';
 import { buildQuestionPrompt, QUESTION_JSON_SCHEMA, QuestionDraftSchema } from '@/lib/ai/question';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
+export const dynamic = 'force-dynamic';
 const Input = z.object({ requirementId: z.string().uuid(), intent: z.string().trim().min(3).max(500) });
 
 export async function POST(request: NextRequest) {

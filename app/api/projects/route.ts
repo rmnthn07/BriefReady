@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getAuthenticatedBuilder } from '@/lib/auth/session';
+import { parseJsonBody, safeLogError } from '@/lib/security/http';
 import {
   createClient,
   createProject,
@@ -52,6 +54,23 @@ export async function GET(request: NextRequest) {
   }
 }
 
+const CreateProjectSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    originalRequest: z.string().trim().min(1).max(50000),
+    clientId: z.string().trim().nullable().optional(),
+    newClient: z
+      .object({
+        name: z.string().trim().min(1).max(200),
+        email: z.string().trim().email().max(320).nullable().optional().or(z.literal('')),
+        company: z.string().trim().max(200).nullable().optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
 export async function POST(request: NextRequest) {
   try {
     const builder = await getAuthenticatedBuilder();
@@ -59,69 +78,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = (await request.json().catch(() => null)) as {
-      name?: unknown;
-      originalRequest?: unknown;
-      clientId?: unknown;
-      newClient?: {
-        name?: unknown;
-        email?: unknown;
-        company?: unknown;
-      } | null;
-    } | null;
+    const bodyResult = await parseJsonBody(request, CreateProjectSchema, {
+      maxBytes: 128 * 1024,
+      invalidMessage: 'Project name and original client request are required.',
+    });
+    if (!bodyResult.ok) return bodyResult.response;
+    const body = bodyResult.data;
 
-    const name = typeof body?.name === 'string' ? body.name.trim() : '';
-    const originalRequest =
-      typeof body?.originalRequest === 'string'
-        ? body.originalRequest.trim()
-        : '';
-
-    if (!name) {
-      return NextResponse.json(
-        { error: 'Project name is required.' },
-        { status: 400 }
-      );
-    }
-
-    if (!originalRequest) {
-      return NextResponse.json(
-        { error: 'Original client request is required.' },
-        { status: 400 }
-      );
-    }
+    const name = body.name;
+    const originalRequest = body.originalRequest;
 
     let resolvedClientId: string | null = null;
 
-    if (body?.newClient && typeof body.newClient === 'object') {
-      const cName =
-        typeof body.newClient.name === 'string'
-          ? body.newClient.name.trim()
-          : '';
-      const cEmail =
-        typeof body.newClient.email === 'string'
-          ? body.newClient.email.trim()
-          : '';
-      const cCompany =
-        typeof body.newClient.company === 'string'
-          ? body.newClient.company.trim()
-          : '';
-
-      if (!cName) {
-        return NextResponse.json(
-          { error: 'New client name is required.' },
-          { status: 400 }
-        );
-      }
-
+    if (body.newClient) {
       const createdClient = await createClient({
         builderId: builder.id,
-        name: cName,
-        email: cEmail || null,
-        company: cCompany || null,
+        name: body.newClient.name,
+        email: body.newClient.email?.trim() || null,
+        company: body.newClient.company?.trim() || null,
       });
       resolvedClientId = createdClient.id;
-    } else if (typeof body?.clientId === 'string' && body.clientId.trim()) {
-      const cid = body.clientId.trim();
+    } else if (body.clientId) {
+      const cid = body.clientId;
       if (!UUID_RE.test(cid)) {
         return NextResponse.json(
           { error: 'Selected client was not found.' },
@@ -169,7 +147,7 @@ export async function POST(request: NextRequest) {
         { status: 409 }
       );
     }
-    console.error('POST /api/projects error:', err);
+    safeLogError('POST /api/projects', err);
     return NextResponse.json(
       { error: 'Unable to create project.' },
       { status: 500 }

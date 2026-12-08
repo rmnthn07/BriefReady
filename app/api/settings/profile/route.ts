@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getAuthenticatedBuilder } from '@/lib/auth/session';
 import { DbError, updateBuilderProfile } from '@/lib/db';
+import { parseJsonBody, safeLogError } from '@/lib/security/http';
 
 export const runtime = 'nodejs';
+
+const ProfileSchema = z
+  .object({
+    displayName: z.string().trim().min(1).max(120),
+    email: z.string().trim().email().max(320),
+  })
+  .strict();
 
 export async function PATCH(request: NextRequest) {
   try {
@@ -11,21 +20,13 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = (await request.json().catch(() => null)) as {
-      displayName?: unknown;
-      email?: unknown;
-    } | null;
+    const bodyResult = await parseJsonBody(request, ProfileSchema, {
+      maxBytes: 16 * 1024,
+      invalidMessage: 'Display name and valid email are required.',
+    });
+    if (!bodyResult.ok) return bodyResult.response;
 
-    const displayName =
-      typeof body?.displayName === 'string' ? body.displayName.trim() : '';
-    const email = typeof body?.email === 'string' ? body.email.trim() : '';
-
-    if (!displayName || !email) {
-      return NextResponse.json(
-        { error: 'Display name and email are required.' },
-        { status: 400 }
-      );
-    }
+    const { displayName, email } = bodyResult.data;
 
     const updated = await updateBuilderProfile(builder.id, {
       displayName,
@@ -40,7 +41,7 @@ export async function PATCH(request: NextRequest) {
         { status: 409 }
       );
     }
-    console.error('PATCH /api/settings/profile error:', err);
+    safeLogError('PATCH /api/settings/profile', err);
     return NextResponse.json(
       { error: 'Unable to update profile.' },
       { status: 500 }

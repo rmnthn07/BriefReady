@@ -1,8 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getAuthenticatedBuilder } from '@/lib/auth/session';
 import { createClient, DbError, listBuilderClients } from '@/lib/db';
+import { parseJsonBody, safeLogError } from '@/lib/security/http';
 
 export const runtime = 'nodejs';
+
+const CreateClientSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    email: z.string().trim().email().max(320).nullable().optional().or(z.literal('')),
+    company: z.string().trim().max(200).nullable().optional(),
+    phone: z.string().trim().max(60).nullable().optional(),
+    notes: z.string().max(4000).nullable().optional(),
+  })
+  .strict();
 
 export async function GET(request: NextRequest) {
   try {
@@ -45,35 +57,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = (await request.json().catch(() => null)) as {
-      name?: unknown;
-      email?: unknown;
-      company?: unknown;
-      phone?: unknown;
-      notes?: unknown;
-    } | null;
+    const bodyResult = await parseJsonBody(request, CreateClientSchema, {
+      maxBytes: 32 * 1024,
+      invalidMessage: 'Client name is required and fields must be valid.',
+    });
+    if (!bodyResult.ok) return bodyResult.response;
 
-    const name = typeof body?.name === 'string' ? body.name.trim() : '';
-    const email = typeof body?.email === 'string' ? body.email.trim() : '';
-    const company =
-      typeof body?.company === 'string' ? body.company.trim() : '';
-    const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
-    const notes = typeof body?.notes === 'string' ? body.notes : null;
-
-    if (!name) {
-      return NextResponse.json(
-        { error: 'Client name is required.' },
-        { status: 400 }
-      );
-    }
+    const { name, email, company, phone, notes } = bodyResult.data;
 
     const client = await createClient({
       builderId: builder.id,
       name,
-      email: email || null,
-      company: company || null,
-      phone: phone || null,
-      notes,
+      email: email?.trim() || null,
+      company: company?.trim() || null,
+      phone: phone?.trim() || null,
+      notes: notes ?? null,
     });
 
     return NextResponse.json({ client }, { status: 201 });
@@ -84,7 +82,7 @@ export async function POST(request: NextRequest) {
         { status: 409 }
       );
     }
-    console.error('POST /api/clients error:', err);
+    safeLogError('POST /api/clients', err);
     return NextResponse.json(
       { error: 'Unable to create client.' },
       { status: 500 }

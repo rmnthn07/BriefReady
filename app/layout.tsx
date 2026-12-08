@@ -28,6 +28,11 @@ export const metadata: Metadata = {
   title: "BriefReady",
   description:
     "AI-powered workflow that turns vague client requests into an evidence-backed project brief approved by both builder and client.",
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+  },
 };
 
 export default function RootLayout({

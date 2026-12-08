@@ -42,9 +42,18 @@ export default function QuestionsTab({ projectId, originalRequest, requirements,
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/questions/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requirementId, intent }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? 'Unable to generate a question.');
-      setDraft((value) => ({ ...value, text: data.question, context: data.context, answerType: data.answer_type, options: data.options ?? [] })); setSource('ai');
+      const data = (await response.json().catch(() => ({}))) as {
+        question?: string;
+        context?: string;
+        answer_type?: AnswerType;
+        options?: string[];
+        error?: string;
+      };
+      if (!response.ok) {
+        if (response.status === 504) throw new Error('The AI request timed out. Please try again.');
+        throw new Error(data.error ?? 'Unable to generate a question.');
+      }
+      setDraft((value) => ({ ...value, text: data.question ?? '', context: data.context ?? '', answerType: data.answer_type ?? 'text', options: data.options ?? [] })); setSource('ai');
       setShowEditor(true);
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to generate a question.'); }
     finally { setBusy(false); }

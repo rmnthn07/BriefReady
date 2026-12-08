@@ -1,7 +1,9 @@
-import { createHash, randomBytes } from 'node:crypto';
+import 'server-only';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { NextResponse } from 'next/server';
+import { getEnv } from '@/lib/env';
 import {
   createBuilderSession,
   getActiveSessionWithBuilder,
@@ -20,9 +22,35 @@ export function hashSessionToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export function generateSessionToken(): { token: string; tokenHash: string } {
+export function signSessionToken(token: string): string {
+  const secret = getEnv().SESSION_SECRET;
+  const sig = createHmac('sha256', secret).update(token).digest('base64url');
+  return `${token}.${sig}`;
+}
+
+export function verifySignedSessionCookie(cookieValue: string): string | null {
+  const dotIdx = cookieValue.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const token = cookieValue.slice(0, dotIdx);
+  const sig = cookieValue.slice(dotIdx + 1);
+  if (!token || !sig) return null;
+
+  const secret = getEnv().SESSION_SECRET;
+  const expectedSig = createHmac('sha256', secret).update(token).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expectedBuf.length) return null;
+  if (!timingSafeEqual(sigBuf, expectedBuf)) return null;
+  return token;
+}
+
+export function generateSessionToken(): { token: string; signedToken: string; tokenHash: string } {
   const token = randomBytes(32).toString('base64url');
-  return { token, tokenHash: hashSessionToken(token) };
+  return {
+    token,
+    signedToken: signSessionToken(token),
+    tokenHash: hashSessionToken(token),
+  };
 }
 
 /**
@@ -32,7 +60,7 @@ export async function issueBuilderSession(
   builderId: string,
   options?: { rememberMe?: boolean; userAgent?: string | null }
 ): Promise<{ token: string; expiresAt: Date }> {
-  const { token, tokenHash } = generateSessionToken();
+  const { signedToken, tokenHash } = generateSessionToken();
   const ttlDays = options?.rememberMe ? REMEMBER_TTL_DAYS : DEFAULT_TTL_DAYS;
   const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
 
@@ -45,7 +73,7 @@ export async function issueBuilderSession(
 
   await touchBuilderLastLogin(builderId);
 
-  return { token, expiresAt };
+  return { token: signedToken, expiresAt };
 }
 
 export function setSessionCookie(
@@ -96,7 +124,10 @@ export async function getCurrentBuilder(): Promise<CurrentBuilder> {
 }
 export async function getAuthenticatedBuilder(): Promise<PublicBuilder | null> {
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!raw) return null;
+
+  const token = verifySignedSessionCookie(raw);
   if (!token) return null;
 
   const result = await getActiveSessionWithBuilder(hashSessionToken(token));
@@ -108,7 +139,10 @@ export async function getAuthenticatedBuilder(): Promise<PublicBuilder | null> {
  */
 export async function revokeCurrentSession(): Promise<void> {
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!raw) return;
+
+  const token = verifySignedSessionCookie(raw);
   if (!token) return;
 
   await revokeBuilderSession(hashSessionToken(token));

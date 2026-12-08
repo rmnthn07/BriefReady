@@ -7,12 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --experimental-strip-types --test lib/highlight/findRanges.test.ts lib/ai/analyse.test.ts lib/ai/reconcile.test.ts lib/ai/finaliseWording.test.ts lib/workspace/briefLogic.test.ts"
+    "test": "node --experimental-strip-types --conditions=react-server --test lib/highlight/findRanges.test.ts lib/ai/analyse.test.ts lib/ai/reconcile.test.ts lib/ai/finaliseWording.test.ts lib/workspace/briefLogic.test.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.49.1",
+    "bcryptjs": "^3.0.3",
     "gsap": "^3.12.5",
     "lucide-react": "^0.469.0",
     "motion": "^11.15.0",
@@ -23,10 +24,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "autoprefixer": "^10.4.20",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^15.5.29",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.0"

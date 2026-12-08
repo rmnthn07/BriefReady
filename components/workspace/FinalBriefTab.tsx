@@ -160,11 +160,14 @@ export function FinalBriefTab({
       const res = await fetch(`/api/projects/${projectId}/finalise-wording`, {
         method: 'POST',
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         brief?: FinalBriefRow;
         error?: string;
       };
       if (!res.ok || !data.brief) {
+        if (res.status === 504) {
+          throw new Error('The AI request timed out. Please try again.');
+        }
         throw new Error(data.error ?? 'Unable to create draft brief.');
       }
       setBriefs((prev) => [

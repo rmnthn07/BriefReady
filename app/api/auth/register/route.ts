@@ -1,50 +1,53 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { getEnv } from '@/lib/env';
 import { createBuilder, getBuilderByEmailForAuth } from '@/lib/db';
 import { hashPassword } from '@/lib/auth/password';
 import { issueBuilderSession, setSessionCookie } from '@/lib/auth/session';
+import { parseJsonBody, safeLogError } from '@/lib/security/http';
+import { checkRateLimit, getClientIp } from '@/lib/security/rateLimit';
 
 export const runtime = 'nodejs';
 
+const RegisterSchema = z
+  .object({
+    displayName: z.string().trim().min(1).max(120),
+    email: z.string().trim().email().max(320),
+    password: z.string().min(8).max(1024),
+    confirmPassword: z.string().min(8).max(1024),
+    registrationCode: z.string().trim().max(200).optional().default(''),
+  })
+  .strict();
+
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json().catch(() => null)) as {
-      displayName?: unknown;
-      email?: unknown;
-      password?: unknown;
-      confirmPassword?: unknown;
-      registrationCode?: unknown;
-    } | null;
+    const ip = getClientIp(request);
+    const allowed = await checkRateLimit({
+      scope: 'register:ip',
+      identifier: ip,
+      maxRequests: 10,
+      windowSeconds: 900,
+    });
+    if (!allowed) {
+      return NextResponse.json(
+        { error: 'Too many registration attempts. Please try again later.' },
+        { status: 429 }
+      );
+    }
 
-    const displayName =
-      typeof body?.displayName === 'string' ? body.displayName.trim() : '';
-    const email = typeof body?.email === 'string' ? body.email.trim() : '';
-    const password = typeof body?.password === 'string' ? body.password : '';
-    const confirmPassword =
-      typeof body?.confirmPassword === 'string' ? body.confirmPassword : '';
-    const registrationCode =
-      typeof body?.registrationCode === 'string'
-        ? body.registrationCode.trim()
-        : '';
+    const parsed = await parseJsonBody(request, RegisterSchema, {
+      maxBytes: 16 * 1024,
+      invalidMessage: 'Display name, valid email, and password (8+ chars) are required.',
+    });
+    if (!parsed.ok) return parsed.response;
 
-    const requiredCode = process.env.REGISTRATION_CODE?.trim();
+    const { displayName, email, password, confirmPassword, registrationCode } = parsed.data;
+
+    const requiredCode = getEnv().REGISTRATION_CODE;
     if (requiredCode && registrationCode !== requiredCode) {
       return NextResponse.json(
         { error: 'Invalid or missing invite code.' },
         { status: 403 }
-      );
-    }
-
-    if (!displayName || !email || !password) {
-      return NextResponse.json(
-        { error: 'Display name, email, and password are required.' },
-        { status: 400 }
-      );
-    }
-
-    if (password.length < 8) {
-      return NextResponse.json(
-        { error: 'Password must be at least 8 characters.' },
-        { status: 400 }
       );
     }
 
@@ -77,7 +80,7 @@ export async function POST(request: NextRequest) {
     setSessionCookie(response, token, expiresAt);
     return response;
   } catch (err) {
-    console.error('POST /api/auth/register error:', err);
+    safeLogError('POST /api/auth/register', err);
     return NextResponse.json(
       { error: 'Unable to create account right now. Please try again.' },
       { status: 500 }

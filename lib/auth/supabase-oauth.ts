@@ -1,5 +1,7 @@
+import 'server-only';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import type { NextRequest, NextResponse } from 'next/server';
+import { getEnv } from '@/lib/env';
 
 interface CookieMutation {
   name: string;
@@ -12,18 +14,12 @@ interface CookieMutation {
  * without exposing Supabase keys to the browser.
  */
 export function createSupabaseOAuthClient(request: NextRequest) {
-  const url = process.env.SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY;
-
-  if (!url || !anonKey) {
-    throw new Error(
-      'Missing SUPABASE_URL or SUPABASE_ANON_KEY environment variables'
-    );
-  }
+  const { SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey } = getEnv();
+  const apiKey = process.env.SUPABASE_ANON_KEY?.trim() || serviceRoleKey;
 
   const pendingCookies: CookieMutation[] = [];
 
-  const supabase = createServerClient(url, anonKey, {
+  const supabase = createServerClient(url, apiKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -54,7 +50,7 @@ export function getAppBaseUrl(request: NextRequest): string {
   if (process.env.NODE_ENV !== 'production') {
     return request.nextUrl.origin;
   }
-  const configured = process.env.APP_BASE_URL?.trim();
+  const configured = getEnv().APP_BASE_URL;
   if (configured) {
     return configured.replace(/\/+$/, '');
   }

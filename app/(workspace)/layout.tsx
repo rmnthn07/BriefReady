@@ -1,5 +1,7 @@
 import { getCurrentBuilder } from "@/lib/auth/session";
 
+export const dynamic = "force-dynamic";
+
 /**
  * Focused full-width layout for /projects/[id] and /projects/[id]/review.
  * Preserves the warm-grey canvas and rounded frame without rendering the sidebar.

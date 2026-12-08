@@ -182,7 +182,9 @@ export default function WorkspaceShell({
 
       if (!res.ok || !data.requirements) {
         setAnalyseError(
-          data.error ?? "Unable to analyse request right now. Nothing was saved."
+          res.status === 504
+            ? "The AI request timed out. Please try again."
+            : data.error ?? "Unable to analyse request right now. Nothing was saved."
         );
         return;
       }

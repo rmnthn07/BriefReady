@@ -2,19 +2,34 @@ import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getActiveShareLinkByTokenHash, getSupabaseAdmin } from '@/lib/db';
+import { parseJsonBody, safeLogError } from '@/lib/security/http';
+import { checkRateLimit, getClientIp } from '@/lib/security/rateLimit';
 
 export const runtime = 'nodejs';
 
-const RequestChangesSchema = z.object({
-  comment: z.string().trim().min(1).max(4000),
-  authorName: z.string().trim().max(120).nullable().optional(),
-});
+const RequestChangesSchema = z
+  .object({
+    comment: z.string().trim().min(1).max(4000),
+    authorName: z.string().trim().max(120).nullable().optional(),
+  })
+  .strict();
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ token: string }> }
 ) {
   try {
+    const ip = getClientIp(request);
+    const allowed = await checkRateLimit({
+      scope: 'public:request-changes',
+      identifier: ip,
+      maxRequests: 30,
+      windowSeconds: 900,
+    });
+    if (!allowed) {
+      return NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429 });
+    }
+
     const { token } = await context.params;
     if (!token || token.length < 16) {
       return NextResponse.json({ error: 'Portal link not found.' }, { status: 404 });
@@ -26,15 +41,12 @@ export async function POST(
       return NextResponse.json({ error: 'Portal link not found.' }, { status: 404 });
     }
 
-    const parsed = RequestChangesSchema.safeParse(
-      await request.json().catch(() => null)
-    );
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Please describe the changes you would like.' },
-        { status: 400 }
-      );
-    }
+    const bodyResult = await parseJsonBody(request, RequestChangesSchema, {
+      maxBytes: 32 * 1024,
+      invalidMessage: 'Please describe the changes you would like.',
+    });
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = { data: bodyResult.data };
 
     const db = getSupabaseAdmin();
     const [briefRes, projRes] = await Promise.all([
@@ -114,7 +126,7 @@ export async function POST(
       status: isSharedDraft ? 'shared' : 'changes_requested',
     });
   } catch (error) {
-    console.error('POST /api/public/briefs/[token]/request-changes error:', error);
+    safeLogError('POST /api/public/briefs/[token]/request-changes', error);
     return NextResponse.json(
       { error: 'Unable to submit your change request right now.' },
       { status: 500 }

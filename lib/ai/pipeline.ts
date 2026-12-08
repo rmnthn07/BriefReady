@@ -1,3 +1,4 @@
+import 'server-only';
 import type { ZodType } from "zod";
 
 export class AiValidationError extends Error {

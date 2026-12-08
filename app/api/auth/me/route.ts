@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedBuilder } from '@/lib/auth/session';
+import { safeLogError } from '@/lib/security/http';
 
 export const runtime = 'nodejs';
 
@@ -11,7 +12,7 @@ export async function GET() {
     }
     return NextResponse.json({ builder });
   } catch (err) {
-    console.error('GET /api/auth/me error:', err);
+    safeLogError('GET /api/auth/me', err);
     return NextResponse.json(
       { error: 'Unable to verify session.' },
       { status: 500 }

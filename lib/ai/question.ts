@@ -1,3 +1,4 @@
+import 'server-only';
 import { z } from 'zod';
 import type { RequirementRow } from '@/lib/db';
 import type { PromptPair } from './pipeline';

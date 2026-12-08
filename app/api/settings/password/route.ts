@@ -1,12 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getAuthenticatedBuilder } from '@/lib/auth/session';
 import { hashPassword, verifyPassword } from '@/lib/auth/password';
 import {
   getBuilderByEmailForAuth,
   updateBuilderPasswordHash,
 } from '@/lib/db';
+import { parseJsonBody, safeLogError } from '@/lib/security/http';
 
 export const runtime = 'nodejs';
+
+const PasswordSchema = z
+  .object({
+    currentPassword: z.string().max(1024).optional().default(''),
+    newPassword: z.string().min(8).max(1024),
+    confirmPassword: z.string().min(8).max(1024),
+  })
+  .strict();
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,25 +25,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const body = (await request.json().catch(() => null)) as {
-      currentPassword?: unknown;
-      newPassword?: unknown;
-      confirmPassword?: unknown;
-    } | null;
+    const bodyResult = await parseJsonBody(request, PasswordSchema, {
+      maxBytes: 16 * 1024,
+      invalidMessage: 'New password must be at least 8 characters.',
+    });
+    if (!bodyResult.ok) return bodyResult.response;
 
-    const currentPassword =
-      typeof body?.currentPassword === 'string' ? body.currentPassword : '';
-    const newPassword =
-      typeof body?.newPassword === 'string' ? body.newPassword : '';
-    const confirmPassword =
-      typeof body?.confirmPassword === 'string' ? body.confirmPassword : '';
-
-    if (newPassword.length < 8) {
-      return NextResponse.json(
-        { error: 'New password must be at least 8 characters.' },
-        { status: 400 }
-      );
-    }
+    const { currentPassword, newPassword, confirmPassword } = bodyResult.data;
 
     if (newPassword !== confirmPassword) {
       return NextResponse.json(
@@ -64,7 +62,7 @@ export async function POST(request: NextRequest) {
     await updateBuilderPasswordHash(fullBuilder.id, hashPassword(newPassword));
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error('POST /api/settings/password error:', err);
+    safeLogError('POST /api/settings/password', err);
     return NextResponse.json(
       { error: 'Unable to update password.' },
       { status: 500 }

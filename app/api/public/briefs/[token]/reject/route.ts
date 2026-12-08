@@ -2,19 +2,34 @@ import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getActiveShareLinkByTokenHash, getSupabaseAdmin } from '@/lib/db';
+import { parseJsonBody, safeLogError } from '@/lib/security/http';
+import { checkRateLimit, getClientIp } from '@/lib/security/rateLimit';
 
 export const runtime = 'nodejs';
 
-const RejectSchema = z.object({
-  reason: z.string().trim().max(4000).nullable().optional(),
-  authorName: z.string().trim().max(120).nullable().optional(),
-});
+const RejectSchema = z
+  .object({
+    reason: z.string().trim().max(4000).nullable().optional(),
+    authorName: z.string().trim().max(120).nullable().optional(),
+  })
+  .strict();
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ token: string }> }
 ) {
   try {
+    const ip = getClientIp(request);
+    const allowed = await checkRateLimit({
+      scope: 'public:reject',
+      identifier: ip,
+      maxRequests: 30,
+      windowSeconds: 900,
+    });
+    if (!allowed) {
+      return NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429 });
+    }
+
     const { token } = await context.params;
     if (!token || token.length < 16) {
       return NextResponse.json({ error: 'Portal link not found.' }, { status: 404 });
@@ -26,13 +41,12 @@ export async function POST(
       return NextResponse.json({ error: 'Portal link not found.' }, { status: 404 });
     }
 
-    const parsed = RejectSchema.safeParse(await request.json().catch(() => ({})));
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Please check your rejection note and try again.' },
-        { status: 400 }
-      );
-    }
+    const bodyResult = await parseJsonBody(request, RejectSchema, {
+      maxBytes: 32 * 1024,
+      invalidMessage: 'Please check your rejection note and try again.',
+    });
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = { data: bodyResult.data };
 
     const db = getSupabaseAdmin();
     const [briefRes, projRes] = await Promise.all([
@@ -103,7 +117,7 @@ export async function POST(
 
     return NextResponse.json({ ok: true, status: 'rejected' });
   } catch (error) {
-    console.error('POST /api/public/briefs/[token]/reject error:', error);
+    safeLogError('POST /api/public/briefs/[token]/reject', error);
     return NextResponse.json(
       { error: 'Unable to record rejection right now.' },
       { status: 500 }

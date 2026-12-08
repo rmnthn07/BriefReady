@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { safeLogError } from '@/lib/security/http';
 import {
   createSupabaseOAuthClient,
   getAppBaseUrl,
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
 
     return applyCookies(NextResponse.redirect(data.url));
   } catch (err) {
-    console.error('GET /api/auth/google error:', err);
+    safeLogError('GET /api/auth/google', err);
     return NextResponse.redirect(`${baseUrl}/login?error=google_not_configured`);
   }
 }

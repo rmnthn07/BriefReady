@@ -57,8 +57,11 @@ export function ResponsesTab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ roundId }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
+        if (res.status === 504) {
+          throw new Error('The AI request timed out. Please try again.');
+        }
         throw new Error(data.error ?? 'Unable to reconcile client answers.');
       }
       router.push(`/projects/${projectId}/review?roundId=${roundId}`);

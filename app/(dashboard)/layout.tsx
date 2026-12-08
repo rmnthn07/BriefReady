@@ -2,6 +2,8 @@ import AppShell from "@/components/AppShell";
 import { getCurrentBuilder } from "@/lib/auth/session";
 import { getApprovalsAttentionCount, getNotificationFeed } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
 /**
  * Shared layout for all BriefReady dashboard routes.
  * Keeps Sidebar, Header, and AppShell mounted across client-side navigations.
