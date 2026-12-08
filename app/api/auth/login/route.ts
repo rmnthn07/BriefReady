@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
     const { password_hash: _omitted, ...publicBuilder } = builder;
     void _omitted;
     const response = NextResponse.json({ builder: publicBuilder });
-    setSessionCookie(response, token, expiresAt);
+    setSessionCookie(response, token, rememberMe ? expiresAt : undefined);
     return response;
   } catch (err) {
     safeLogError('POST /api/auth/login', err);

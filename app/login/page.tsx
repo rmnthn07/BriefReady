@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Background from "@/components/Background";
-import AuthCard from "@/components/AuthCard";
+import "./login.css";
+import LoginClient from "@/components/auth/LoginClient";
 
 export const metadata: Metadata = {
   title: "Sign in · BriefReady",
@@ -13,10 +13,9 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <main className="relative grid min-h-dvh place-items-center overflow-hidden p-3 sm:p-6">
-      <Background />
+    <main className="min-h-dvh w-full">
       <Suspense fallback={null}>
-        <AuthCard />
+        <LoginClient />
       </Suspense>
     </main>
   );

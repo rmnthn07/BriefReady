@@ -79,14 +79,14 @@ export async function issueBuilderSession(
 export function setSessionCookie(
   response: NextResponse,
   token: string,
-  expiresAt: Date
+  expiresAt?: Date
 ): void {
   response.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    expires: expiresAt,
+    ...(expiresAt ? { expires: expiresAt } : {}),
   });
 }
 

@@ -1,0 +1,105 @@
+.login-theme {
+  --login-bg: #EEF2F6;
+  --login-card: #FFFFFF;
+  --login-ink: #0F172A;
+  --login-muted: #64748B;
+  --login-border: #D9E0E8;
+  --login-primary: #2563EB;
+  --login-primary-h: #1D4ED8;
+  --login-ring: rgba(37, 99, 235, 0.25);
+  --login-tray: #F1F5F9;
+
+  background-color: var(--login-bg);
+  color: var(--login-ink);
+}
+
+.login-card {
+  background-color: var(--login-card);
+}
+
+.login-input-wrap {
+  height: 48px;
+  border: 1px solid var(--login-border);
+  border-radius: 10px;
+  background-color: var(--login-card);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.login-input-wrap:focus-within {
+  border-color: var(--login-primary);
+  box-shadow: 0 0 0 3px var(--login-ring);
+}
+
+.login-input {
+  color: var(--login-ink);
+}
+
+.login-input::placeholder {
+  color: var(--login-muted);
+  opacity: 1;
+}
+
+.login-btn-primary {
+  height: 48px;
+  border-radius: 10px;
+  background-color: var(--login-primary);
+  color: #FFFFFF;
+  transition: background-color 150ms ease, opacity 150ms ease, box-shadow 150ms ease;
+}
+
+.login-btn-primary:hover:not(:disabled) {
+  background-color: var(--login-primary-h);
+}
+
+.login-btn-primary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--login-ring);
+}
+
+.login-btn-secondary {
+  height: 48px;
+  border: 1px solid var(--login-border);
+  border-radius: 10px;
+  background-color: var(--login-card);
+  color: var(--login-ink);
+  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease, box-shadow 150ms ease;
+}
+
+.login-btn-secondary:hover:not(:disabled) {
+  background-color: var(--login-tray);
+}
+
+.login-btn-secondary:focus-visible {
+  outline: none;
+  border-color: var(--login-primary);
+  box-shadow: 0 0 0 3px var(--login-ring);
+}
+
+.login-link {
+  color: var(--login-primary);
+}
+
+.login-link:hover {
+  color: var(--login-primary-h);
+}
+
+.login-link:focus-visible {
+  outline: 2px solid var(--login-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.login-checkbox {
+  accent-color: var(--login-primary);
+}
+
+.login-checkbox:focus-visible {
+  outline: 2px solid var(--login-primary);
+  outline-offset: 2px;
+}
+
+.login-error-tray {
+  background-color: var(--login-tray);
+  color: var(--login-ink);
+  border-radius: 10px;
+}

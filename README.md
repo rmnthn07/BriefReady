@@ -65,3 +65,7 @@ Set these in **Vercel → Project Settings → Environment Variables** (never pr
 - [ ] Confirm Supabase `anon` key cannot read any table (`401` / `42501`) via `GET <SUPABASE_URL>/rest/v1/projects?select=*`.
 - [ ] Confirm `POST /api/auth/login` rate-limits repeated failed attempts (`429`).
 - [ ] Confirm `/c/<token>` client portal renders only public DTOs (no requirement IDs, classifications, or builder notes) and returns `X-Robots-Tag: noindex, nofollow`.
+
+## Credits
+
+- **Login page hero video**: ["Typing on a laptop"](https://mixkit.co/free-stock-video/typing-on-a-laptop-242/) via Mixkit — [Mixkit Stock Video Free License](https://mixkit.co/license/) (free for commercial and non-commercial use without attribution).
