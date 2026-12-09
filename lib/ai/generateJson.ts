@@ -3,14 +3,15 @@ import type { ZodType } from "zod";
 import { getEnv } from "@/lib/env";
 import {
   AiValidationError,
+  UpstreamAiError,
   runJsonPipeline,
   type PromptPair,
   type TokenUsage,
 } from "./pipeline";
 
-const AI_FETCH_TIMEOUT_MS = 45_000;
+const AI_FETCH_TIMEOUT_MS = 25_000;
 
-export { AiValidationError };
+export { AiValidationError, UpstreamAiError };
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
@@ -122,8 +123,16 @@ async function callGemini(
   });
 
   if (!res.ok) {
-    const errText = await res.text().catch(() => res.statusText);
-    throw new Error(`Gemini API ${res.status}: ${errText}`);
+    if (res.status === 429 || res.status === 503) {
+      throw new UpstreamAiError(`Gemini API ${res.status}`, {
+        statusCode: res.status,
+        provider: "gemini",
+      });
+    }
+    throw new UpstreamAiError(`Gemini API ${res.status}`, {
+      statusCode: 502,
+      provider: "gemini",
+    });
   }
 
   const json = (await res.json()) as {
@@ -197,8 +206,16 @@ async function callGroq(
   });
 
   if (!res.ok) {
-    const errText = await res.text().catch(() => res.statusText);
-    throw new Error(`Groq API ${res.status}: ${errText}`);
+    if (res.status === 429 || res.status === 503) {
+      throw new UpstreamAiError(`Groq API ${res.status}`, {
+        statusCode: res.status,
+        provider: "groq",
+      });
+    }
+    throw new UpstreamAiError(`Groq API ${res.status}`, {
+      statusCode: 502,
+      provider: "groq",
+    });
   }
 
   const json = (await res.json()) as {

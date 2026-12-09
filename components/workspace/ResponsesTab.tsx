@@ -112,8 +112,21 @@ export function ResponsesTab({
       )}
 
       {error && (
-        <div className="rounded-2xl border border-line bg-tray px-4 py-3 text-[12px] text-ink">
-          {error}
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-tray px-4 py-3 text-[12px] text-ink"
+        >
+          <span>{error}</span>
+          {latestAnsweredRound && !isLatestReconciled && (
+            <button
+              type="button"
+              disabled={reconciling}
+              onClick={() => void handleReconcile(latestAnsweredRound.id)}
+              className="rounded-full bg-ink px-3.5 py-1.5 text-[11px] font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {reconciling ? 'Retrying…' : 'Retry'}
+            </button>
+          )}
         </div>
       )}
 

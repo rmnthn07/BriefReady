@@ -116,6 +116,7 @@ function normalizeForMatch(text: string): string {
   return text
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
@@ -124,24 +125,32 @@ function normalizeForMatch(text: string): string {
 export function collectAnswerTexts(responses: ReconcilePromptResponse[]): string[] {
   const texts: string[] = [];
   for (const r of responses) {
-    if (r.answer_text?.trim()) {
-      texts.push(r.answer_text.trim());
+    const opts = (r.selected_options ?? []).map((s) => s.trim()).filter(Boolean);
+    const ans = r.answer_text?.trim() ?? "";
+    const urls = (r.reference_urls ?? []).map((s) => s.trim()).filter(Boolean);
+
+    if (ans) texts.push(ans);
+    for (const opt of opts) texts.push(opt);
+    for (const url of urls) texts.push(url);
+
+    // Match the exact "; " format emitted by buildReconcilePrompt for selected_options.
+    if (opts.length > 0) {
+      texts.push(opts.join("; "));
     }
-    for (const opt of r.selected_options ?? []) {
-      if (opt.trim()) texts.push(opt.trim());
-    }
-    for (const url of r.reference_urls ?? []) {
-      if (url.trim()) texts.push(url.trim());
-    }
-    const combined = [
-      ...(r.selected_options ?? []),
-      r.answer_text ?? "",
-      ...(r.reference_urls ?? []),
+
+    const joinedSemicolon = [
+      opts.length > 0 ? opts.join("; ") : "",
+      ans,
+      ...urls,
     ]
-      .map((s) => s.trim())
       .filter(Boolean)
       .join(" ");
-    if (combined) texts.push(combined);
+    if (joinedSemicolon) texts.push(joinedSemicolon);
+
+    const joinedSpace = [...opts, ans, ...urls].filter(Boolean).join(" ");
+    if (joinedSpace && joinedSpace !== joinedSemicolon) {
+      texts.push(joinedSpace);
+    }
   }
   return texts;
 }
@@ -165,6 +174,16 @@ export function findSupportingQuote(
   for (const ans of answerTexts) {
     if (normalizeForMatch(ans).includes(normQuote)) {
       return trimmed;
+    }
+  }
+
+  // Tolerate harmless trailing punctuation differences (e.g. model added/dropped a period).
+  const strippedQuote = normQuote.replace(/[.,;!?]+$/g, "").trim();
+  if (strippedQuote && strippedQuote !== normQuote && !isNonCommittalAnswer(strippedQuote)) {
+    for (const ans of answerTexts) {
+      if (normalizeForMatch(ans).includes(strippedQuote)) {
+        return trimmed;
+      }
     }
   }
 

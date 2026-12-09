@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAuthenticatedBuilder } from '@/lib/auth/session';
@@ -6,7 +7,7 @@ import {
   getWorkspaceProjectBundle,
   type ChangeProposalRow,
 } from '@/lib/db';
-import { AiValidationError, generateJson } from '@/lib/ai/generateJson';
+import { AiValidationError, UpstreamAiError, generateJson } from '@/lib/ai/generateJson';
 import {
   buildReconcilePrompt,
   RECONCILE_JSON_SCHEMA,
@@ -33,24 +34,40 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const requestId = randomUUID();
   try {
     const builder = await getAuthenticatedBuilder();
     if (!builder) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return NextResponse.json(
+        { error: 'Unauthorized', code: 'UNAUTHORIZED', requestId },
+        { status: 401 }
+      );
     }
 
     const { id } = await context.params;
     if (!UUID_RE.test(id)) {
-      return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Project not found.', code: 'NOT_FOUND', requestId },
+        { status: 404 }
+      );
     }
 
     const bundle = await getWorkspaceProjectBundle(id, builder.id);
     if (!bundle) {
-      return NextResponse.json({ error: 'Project not found.' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Project not found.', code: 'NOT_FOUND', requestId },
+        { status: 404 }
+      );
     }
 
     const rawBody = await request.json().catch(() => undefined);
     const parsedBody = BodySchema.safeParse(rawBody);
+    if (rawBody !== undefined && !parsedBody.success) {
+      return NextResponse.json(
+        { error: 'Invalid request body.', code: 'BAD_REQUEST', requestId },
+        { status: 400 }
+      );
+    }
     const requestedRoundId = parsedBody.success ? parsedBody.data?.roundId : undefined;
 
     const targetRound = requestedRoundId
@@ -61,14 +78,22 @@ export async function POST(
 
     if (!targetRound) {
       return NextResponse.json(
-        { error: 'No answered question round is ready to reconcile.' },
+        {
+          error: 'No answered question round is ready to reconcile.',
+          code: 'BAD_REQUEST',
+          requestId,
+        },
         { status: 400 }
       );
     }
 
     if (targetRound.status !== 'answered') {
       return NextResponse.json(
-        { error: 'Only an answered round can be reconciled.' },
+        {
+          error: 'Only an answered round can be reconciled.',
+          code: 'CONFLICT',
+          requestId,
+        },
         { status: 409 }
       );
     }
@@ -78,7 +103,11 @@ export async function POST(
     );
     if (targetRound.reconciled_at || existingRoundProposals.length > 0) {
       return NextResponse.json(
-        { error: 'This round has already been reconciled.' },
+        {
+          error: 'This round has already been reconciled.',
+          code: 'CONFLICT',
+          requestId,
+        },
         { status: 409 }
       );
     }
@@ -148,13 +177,21 @@ export async function POST(
     if (rpcRes.error) {
       if (rpcRes.error.message.includes('already_reconciled')) {
         return NextResponse.json(
-          { error: 'This round has already been reconciled.' },
+          {
+            error: 'This round has already been reconciled.',
+            code: 'CONFLICT',
+            requestId,
+          },
           { status: 409 }
         );
       }
       if (rpcRes.error.message.includes('round_not_answered')) {
         return NextResponse.json(
-          { error: 'Only an answered round can be reconciled.' },
+          {
+            error: 'Only an answered round can be reconciled.',
+            code: 'CONFLICT',
+            requestId,
+          },
           { status: 409 }
         );
       }
@@ -162,7 +199,10 @@ export async function POST(
         rpcRes.error.message.includes('project_not_found') ||
         rpcRes.error.message.includes('round_not_found')
       ) {
-        return NextResponse.json({ error: 'Not found.' }, { status: 404 });
+        return NextResponse.json(
+          { error: 'Not found.', code: 'NOT_FOUND', requestId },
+          { status: 404 }
+        );
       }
       throw new Error(`save_round_reconciliation: ${rpcRes.error.message}`);
     }
@@ -174,18 +214,63 @@ export async function POST(
       proposals,
     });
   } catch (error) {
-    if (error instanceof AiValidationError) {
+    if (error instanceof UpstreamAiError) {
+      if (error.statusCode === 429) {
+        return NextResponse.json(
+          {
+            error: 'AI is busy right now. Please wait a moment and try again.',
+            code: 'AI_RATE_LIMITED',
+            requestId,
+          },
+          { status: 429 }
+        );
+      }
+      if (error.statusCode === 503) {
+        return NextResponse.json(
+          {
+            error: 'AI service is temporarily unavailable. Please try again.',
+            code: 'AI_UNAVAILABLE',
+            requestId,
+          },
+          { status: 503 }
+        );
+      }
       return NextResponse.json(
         {
-          error:
-            'The AI reconciliation response could not be verified. Please try again.',
+          error: 'Upstream AI request failed. Please try again.',
+          code: 'AI_UPSTREAM_ERROR',
+          requestId,
         },
         { status: 502 }
       );
     }
-    console.error('POST /api/projects/[id]/reconcile error:', error);
+    if (error instanceof AiValidationError) {
+      console.error('POST /api/projects/[id]/reconcile AiValidationError:', {
+        requestId,
+        task: error.task,
+        attempts: error.attempts,
+        message: error.message.slice(0, 200),
+      });
+      return NextResponse.json(
+        {
+          error:
+            'The AI reconciliation response could not be verified. Please try again.',
+          code: 'AI_VALIDATION_FAILED',
+          requestId,
+        },
+        { status: 502 }
+      );
+    }
+    console.error('POST /api/projects/[id]/reconcile error:', {
+      requestId,
+      errorClass: error instanceof Error ? error.name : 'UnknownError',
+    });
     return NextResponse.json(
-      { error: 'Unable to reconcile client answers.' },
+      {
+        error: 'Unable to reconcile client answers.',
+        code: 'INTERNAL_ERROR',
+        requestId,
+      },
       { status: 500 }
     );
   }

@@ -13,6 +13,18 @@ export class AiValidationError extends Error {
   }
 }
 
+export class UpstreamAiError extends Error {
+  readonly statusCode: number;
+  readonly provider: string;
+
+  constructor(message: string, options: { statusCode: number; provider: string }) {
+    super(message);
+    this.name = "UpstreamAiError";
+    this.statusCode = options.statusCode;
+    this.provider = options.provider;
+  }
+}
+
 export interface PromptPair {
   system: string;
   user: string;
@@ -36,7 +48,20 @@ function extractJsonText(raw: string): string {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
   if (fenced) return fenced[1].trim();
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return trimmed.slice(firstBrace, lastBrace + 1).trim();
+  }
   return trimmed;
+}
+
+function isTruncatedJson(text: string, errMessage: string): boolean {
+  if (!text) return true;
+  if (/unexpected end of json/i.test(errMessage)) return true;
+  const openBraces = (text.match(/\{/g) ?? []).length;
+  const closeBraces = (text.match(/\}/g) ?? []).length;
+  return openBraces > closeBraces;
 }
 
 function toPromptPair(prompt: string | PromptPair): PromptPair {
@@ -78,6 +103,9 @@ export async function runJsonPipeline<T>(
         parsedUnknown = JSON.parse(jsonText);
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Invalid JSON";
+        if (isTruncatedJson(jsonText, msg)) {
+          throw new Error(`JSON truncated error: ${msg}`);
+        }
         throw new Error(`JSON parse error: ${msg}`);
       }
 
@@ -95,6 +123,9 @@ export async function runJsonPipeline<T>(
 
       return zodResult.data;
     } catch (err) {
+      if (err instanceof UpstreamAiError) {
+        throw err;
+      }
       lastError = err instanceof Error ? err.message : String(err);
       if (attempt === 1) {
         currentPrompt = {
