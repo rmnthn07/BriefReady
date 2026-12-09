@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, Clock, Send } from 'lucide-react';
-import Card from '@/components/ui/Card';
+import { AlertCircle, Check, Lock, PanelRightOpen, Send } from 'lucide-react';
 import type { AnswerType, ProjectStatus } from '@/lib/db/types';
 import { cn } from '@/lib/cn';
+import { PortalProgressRail } from '@/components/portal/PortalProgressRail';
 
 export interface PublicQuestionDTO {
   id: string;
@@ -58,6 +58,8 @@ interface ClientPortalViewProps {
   brief: PublicBriefDTO | null;
 }
 
+const PROGRESS_STORAGE_KEY = 'briefready.portal.progress.open';
+
 const STATUS_BADGE: Record<ProjectStatus, string> = {
   draft: 'In progress',
   clarifying: 'Awaiting answers',
@@ -66,51 +68,95 @@ const STATUS_BADGE: Record<ProjectStatus, string> = {
   finalised: 'Finalised',
 };
 
-function getActivityMessage(
-  status: ProjectStatus,
-  brief: PublicBriefDTO | null
-): { title: string; body: string } {
+function normalizeSectionHeading(heading: string): string {
+  const lower = heading.trim().toLowerCase();
+  if (lower === 'out of scope' || lower === 'out-of-scope') {
+    return 'Not included';
+  }
+  return heading;
+}
+
+function isNotIncludedHeading(heading: string): boolean {
+  const lower = heading.trim().toLowerCase();
+  return lower === 'out of scope' || lower === 'out-of-scope' || lower === 'not included';
+}
+
+function getSignOffColumns(
+  projectStatus: ProjectStatus,
+  brief: PublicBriefDTO | null,
+  hasSentRound: boolean,
+  submitted: boolean
+): {
+  builderApproved: boolean;
+  builderLabel: string;
+  clientApproved: boolean;
+  clientLabel: string;
+} {
   if (brief) {
-    if (brief.status === 'final') {
+    if (brief.status === 'final' || projectStatus === 'finalised') {
       return {
-        title: `Final brief approved (v${brief.version})`,
-        body: 'Both you and the builder have approved this project brief.',
+        builderApproved: true,
+        builderLabel: 'Approved',
+        clientApproved: true,
+        clientLabel: 'Approved',
       };
     }
     if (brief.status === 'awaiting_client') {
       return {
-        title: `Final brief ready for review (v${brief.version})`,
-        body: 'The builder has approved this version and shared it with you.',
+        builderApproved: true,
+        builderLabel: 'Approved',
+        clientApproved: false,
+        clientLabel: 'Awaiting your approval',
+      };
+    }
+    if (brief.status === 'changes_requested') {
+      return {
+        builderApproved: true,
+        builderLabel: 'Shared',
+        clientApproved: false,
+        clientLabel: 'Changes requested',
+      };
+    }
+    if (brief.status === 'rejected') {
+      return {
+        builderApproved: true,
+        builderLabel: 'Shared',
+        clientApproved: false,
+        clientLabel: 'Rejected',
       };
     }
     return {
-      title: `Brief draft shared (v${brief.version})`,
-      body: 'The builder shared this draft for your review.',
+      builderApproved: false,
+      builderLabel: 'Draft shared',
+      clientApproved: false,
+      clientLabel: 'Feedback open',
     };
   }
 
-  switch (status) {
-    case 'reconciling':
-      return {
-        title: 'Builder is reviewing your answers',
-        body: 'Your responses have been received. The builder is reconciling them into the project brief.',
-      };
-    case 'updated':
-      return {
-        title: 'Project brief updated',
-        body: 'Your feedback has been applied to the brief. The builder is preparing the final draft.',
-      };
-    case 'finalised':
-      return {
-        title: 'Project brief finalised',
-        body: 'The final project brief has been completed.',
-      };
-    default:
-      return {
-        title: 'Builder is reviewing the project',
-        body: 'No action is needed from you right now. New questions or the final brief will appear here.',
-      };
+  if (hasSentRound && !submitted) {
+    return {
+      builderApproved: false,
+      builderLabel: 'Questions sent',
+      clientApproved: false,
+      clientLabel: 'Awaiting your answers',
+    };
   }
+
+  if (submitted || projectStatus === 'reconciling') {
+    return {
+      builderApproved: false,
+      builderLabel: 'Reviewing your answers',
+      clientApproved: false,
+      clientLabel: 'Answers submitted',
+    };
+  }
+
+  return {
+    builderApproved: false,
+    builderLabel: 'Preparing brief',
+    clientApproved: false,
+    clientLabel: 'No action needed',
+  };
 }
 
 export function ClientPortalView({
@@ -125,6 +171,8 @@ export function ClientPortalView({
   brief,
 }: ClientPortalViewProps) {
   const router = useRouter();
+  const baseId = useId();
+
   const [answers, setAnswers] = useState<
     Record<string, { answerText: string; selectedOptions: string[]; urlsText: string }>
   >({});
@@ -142,6 +190,34 @@ export function ClientPortalView({
   const [briefError, setBriefError] = useState<string | null>(null);
   const [briefResultMessage, setBriefResultMessage] = useState<string | null>(null);
   const [briefStatusOverride, setBriefStatusOverride] = useState<string | null>(null);
+
+  // Default to closed on SSR to avoid hydration mismatch, then read localStorage after mount.
+  const [railOpen, setRailOpen] = useState(false);
+
+  useEffect(() => {
+    const isDesktop = window.matchMedia('(min-width: 900px)').matches;
+    if (!isDesktop) {
+      setRailOpen(false);
+      return;
+    }
+    try {
+      const stored = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+      setRailOpen(stored !== 'false');
+    } catch {
+      setRailOpen(true);
+    }
+  }, []);
+
+  function setRailWithPersist(next: boolean) {
+    setRailOpen(next);
+    try {
+      if (window.matchMedia('(min-width: 900px)').matches) {
+        window.localStorage.setItem(PROGRESS_STORAGE_KEY, String(next));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   function getAnswer(qId: string) {
     return answers[qId] ?? { answerText: '', selectedOptions: [], urlsText: '' };
@@ -289,9 +365,7 @@ export function ClientPortalView({
       setBriefStatusOverride(data.status ?? effectiveBrief.status);
       setBriefAction(null);
       setFeedbackText('');
-      setBriefResultMessage(
-        'Your feedback has been sent to the builder.'
-      );
+      setBriefResultMessage('Your feedback has been sent to the builder.');
       router.refresh();
     } catch (err) {
       setBriefError(
@@ -340,589 +414,742 @@ export function ClientPortalView({
     }
   }
 
-  const activity = getActivityMessage(projectStatus, effectiveBrief);
+  const signOff = getSignOffColumns(
+    projectStatus,
+    effectiveBrief,
+    Boolean(sentRound),
+    submitted
+  );
+
+  const topRightLabel = effectiveBrief
+    ? `${STATUS_BADGE[projectStatus]}, v${effectiveBrief.version}`
+    : sentRound && !submitted
+      ? `Round ${sentRound.round_no}`
+      : STATUS_BADGE[projectStatus];
+
+  const mainTitle = effectiveBrief?.title || projectName;
+  const summaryText = effectiveBrief ? effectiveBrief.summary : projectOverview;
+
+  const fallbackSections: Array<{ heading: string; items: Array<{ text: string }> }> = [];
+  if (!effectiveBrief) {
+    if (activeItems.length > 0) {
+      fallbackSections.push({
+        heading: 'Scope',
+        items: activeItems.map((text) => ({ text })),
+      });
+    }
+    if (outOfScopeItems.length > 0) {
+      fallbackSections.push({
+        heading: 'Not included',
+        items: outOfScopeItems.map((text) => ({ text })),
+      });
+    }
+  }
+
+  const briefSections = effectiveBrief ? effectiveBrief.sections : fallbackSections;
 
   return (
-    <div className="min-h-dvh bg-canvas px-3 py-4 md:px-6 md:py-6">
-      <div className="mx-auto max-w-[760px] rounded-[28px] bg-frame p-4 md:rounded-[32px] md:p-7">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
-              Client Portal
-            </p>
-            <h1 className="font-display text-[22px] font-semibold tracking-tight text-ink">
-              {projectName}
-            </h1>
-          </div>
-          {sentRound && !submitted ? (
-            <span className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-muted shadow-pill">
-              Round {sentRound.round_no}
-            </span>
-          ) : (
-            <span className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-muted shadow-pill">
-              {STATUS_BADGE[projectStatus]}
-            </span>
-          )}
-        </header>
+    <div
+      className={cn(
+        'portal-page-fade portal-shell grid min-h-dvh w-full bg-[#F1F4F1] font-bricolage text-[#16263A] selection:bg-[#2B3FD6]/15 selection:text-[#16263A]',
+        railOpen && 'portal-shell-open'
+      )}
+    >
+      <style>{`
+        @keyframes portal-page-fade {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        .portal-page-fade {
+          animation: portal-page-fade 220ms ease-out;
+        }
+        .portal-shell {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        @media (min-width: 900px) {
+          .portal-shell {
+            grid-template-columns: minmax(0, 1fr) 0px;
+            transition: grid-template-columns 200ms ease-out;
+          }
+          .portal-shell-open {
+            grid-template-columns: minmax(0, 1fr) 320px;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .portal-page-fade { animation: none !important; }
+          .portal-shell { transition: none !important; }
+        }
+      `}</style>
 
-        {submitted && sentRound ? (
-          <Card className="p-8 text-center">
-            <CheckCircle2 className="mx-auto h-9 w-9 text-[#37694b]" />
-            <h2 className="mt-3 font-display text-[18px] font-semibold text-ink">
-              Thank you — your answers have been sent
-            </h2>
-            <p className="mt-1.5 text-[13px] text-muted">
-              The builder is reviewing your responses and updating the project brief.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSubmitted(false);
-                router.refresh();
-              }}
-              className="mt-5 rounded-full border border-line bg-white px-4 py-2 text-[12px] font-medium text-ink shadow-pill transition hover:bg-tray"
-            >
-              View project status
-            </button>
-          </Card>
-        ) : sentRound ? (
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-            {sentRound.questions.map((q, idx) => {
-              const entry = getAnswer(q.id);
-              return (
-                <Card key={q.id} className="p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <h2 className="text-[14px] font-semibold leading-snug text-ink">
-                      <span className="mr-2 text-muted">{idx + 1}.</span>
-                      {q.text}
-                    </h2>
-                    <span className="shrink-0 rounded-full bg-tray px-2.5 py-0.5 text-[10px] font-medium text-muted">
-                      {q.is_required ? 'Required' : 'Optional'}
-                    </span>
+      {!railOpen && (
+        <button
+          type="button"
+          onClick={() => setRailWithPersist(true)}
+          aria-label="Open project progress"
+          aria-expanded={railOpen}
+          className="fixed right-6 top-6 z-30 grid h-7 w-7 place-items-center rounded-full border border-[#C5CEC8] bg-[#F1F4F1] text-[#16263A] transition-colors duration-200 ease-out hover:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+        >
+          <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+
+      {/* Main column (1fr) */}
+      <main className="min-w-0 w-full">
+        {/* 1. Centered document column & sheet */}
+        <div className="w-full min-[900px]:px-6 min-[900px]:pt-16 min-[900px]:pb-24">
+          <div className="mx-auto w-full max-w-[780px] bg-[#F8FAF8] px-6 py-8 min-[900px]:rounded-[4px] min-[900px]:border min-[900px]:border-[#C5CEC8] min-[900px]:p-[clamp(24px,5vw,64px)]">
+            {/* 2. Title */}
+            <div>
+              <h1 className="font-bricolage text-[34px] font-semibold leading-[1.14] tracking-[-0.025em] text-[#16263A]">
+                {mainTitle}
+              </h1>
+              {effectiveBrief && effectiveBrief.title !== projectName && (
+                <p className="mt-1.5 text-[13px] text-[#5B6B7A]">{projectName}</p>
+              )}
+            </div>
+
+          {/* 3. Sign-off block */}
+          <section
+            aria-label="Approval status"
+            className="mt-7 grid grid-cols-2 gap-6"
+          >
+            <div className="border-t border-[#16263A] pt-2.5">
+              <p className="text-[13px] font-medium text-[#5B6B7A]">Builder</p>
+              <p className="mt-1 flex items-center gap-1.5 text-[14px] font-semibold text-[#16263A]">
+                {signOff.builderApproved && (
+                  <Check
+                    className="h-4 w-4 shrink-0 text-[#2B3FD6] stroke-[2.2]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{signOff.builderLabel}</span>
+              </p>
+            </div>
+
+            <div className="border-t border-[#16263A] pt-2.5">
+              <p className="text-[13px] font-medium text-[#5B6B7A]">You</p>
+              <p className="mt-1 flex items-center gap-1.5 text-[14px] font-semibold text-[#16263A]">
+                {signOff.clientApproved && (
+                  <Check
+                    className="h-4 w-4 shrink-0 text-[#2B3FD6] stroke-[2.2]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{signOff.clientLabel}</span>
+              </p>
+            </div>
+          </section>
+
+          {/* Submitted confirmation */}
+          {submitted && sentRound ? (
+            <section className="mt-8 border-t border-[#C5CEC8] pt-6">
+              <h2 className="text-[18px] font-semibold text-[#16263A]">
+                Thank you, your answers have been sent
+              </h2>
+              <p className="mt-1.5 font-literata text-[15.5px] leading-[1.6] text-[#5B6B7A]">
+                The builder is reviewing your responses and updating the project brief.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmitted(false);
+                  router.refresh();
+                }}
+                className="mt-5 rounded-[4px] border border-[#16263A] px-4 py-2 text-[13px] font-medium text-[#16263A] transition-colors hover:bg-[#16263A] hover:text-[#F1F4F1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+              >
+                View project status
+              </button>
+            </section>
+          ) : sentRound ? (
+            /* Active clarification questionnaire */
+            <form onSubmit={(e) => void handleSubmit(e)} className="mt-8 space-y-6">
+              {sentRound.questions.map((q, idx) => {
+                const entry = getAnswer(q.id);
+                const answerId = `${baseId}-q-${q.id}-answer`;
+                const urlsId = `${baseId}-q-${q.id}-urls`;
+
+                return (
+                  <div
+                    key={q.id}
+                    className="border-t border-[#C5CEC8] pt-5"
+                  >
+                    <div className="flex items-baseline justify-between gap-4">
+                      <h2 className="text-[15px] font-semibold leading-snug text-[#16263A]">
+                        <span className="mr-2 tabular-nums text-[#5B6B7A]">
+                          {idx + 1}.
+                        </span>
+                        {q.text}
+                      </h2>
+                      <span className="shrink-0 text-[12px] text-[#5B6B7A]">
+                        {q.is_required ? 'Required' : 'Optional'}
+                      </span>
+                    </div>
+
+                    {q.context && (
+                      <p className="mt-1.5 font-literata text-[14px] leading-relaxed text-[#5B6B7A]">
+                        {q.context}
+                      </p>
+                    )}
+
+                    <div className="mt-4 space-y-3">
+                      {q.answer_type === 'single_choice' && q.options.length > 0 && (
+                        <div className="space-y-2">
+                          {q.options.map((opt) => {
+                            const checked = entry.selectedOptions[0] === opt;
+                            return (
+                              <label
+                                key={opt}
+                                className={cn(
+                                  'flex cursor-pointer items-center gap-2.5 rounded-[4px] border px-3.5 py-2.5 text-[14px] transition-colors',
+                                  checked
+                                    ? 'border-[#16263A] font-medium text-[#16263A]'
+                                    : 'border-[#C5CEC8] text-[#16263A] hover:border-[#16263A]'
+                                )}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`q-${q.id}`}
+                                  checked={checked}
+                                  onChange={() =>
+                                    updateAnswer(q.id, { selectedOptions: [opt] })
+                                  }
+                                  className="h-4 w-4 accent-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                                />
+                                <span>{opt}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {q.answer_type === 'multi_choice' && q.options.length > 0 && (
+                        <div className="space-y-2">
+                          {q.options.map((opt) => {
+                            const checked = entry.selectedOptions.includes(opt);
+                            return (
+                              <label
+                                key={opt}
+                                className={cn(
+                                  'flex cursor-pointer items-center gap-2.5 rounded-[4px] border px-3.5 py-2.5 text-[14px] transition-colors',
+                                  checked
+                                    ? 'border-[#16263A] font-medium text-[#16263A]'
+                                    : 'border-[#C5CEC8] text-[#16263A] hover:border-[#16263A]'
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleMultiOption(q.id, opt)}
+                                  className="h-4 w-4 accent-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                                />
+                                <span>{opt}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div>
+                        <label
+                          htmlFor={answerId}
+                          className="mb-1 block text-[12px] font-medium text-[#5B6B7A]"
+                        >
+                          {q.answer_type === 'text' ? 'Your answer' : 'Additional details (optional)'}
+                        </label>
+                        <textarea
+                          id={answerId}
+                          rows={q.answer_type === 'text' ? 3 : 2}
+                          value={entry.answerText}
+                          onChange={(e) =>
+                            updateAnswer(q.id, { answerText: e.target.value })
+                          }
+                          placeholder={
+                            q.answer_type === 'text'
+                              ? 'Type your answer…'
+                              : 'Optional details or notes…'
+                          }
+                          className="w-full rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2.5 font-literata text-[14.5px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={urlsId}
+                          className="mb-1 block text-[12px] font-medium text-[#5B6B7A]"
+                        >
+                          Reference links (optional)
+                        </label>
+                        <input
+                          id={urlsId}
+                          type="text"
+                          value={entry.urlsText}
+                          onChange={(e) =>
+                            updateAnswer(q.id, { urlsText: e.target.value })
+                          }
+                          placeholder="https://example.com"
+                          className="w-full rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2 text-[13px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        />
+                      </div>
+                    </div>
                   </div>
-                  {q.context && (
-                    <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-                      {q.context}
-                    </p>
-                  )}
+                );
+              })}
 
-                  <div className="mt-4 space-y-3">
-                    {q.answer_type === 'single_choice' && q.options.length > 0 && (
-                      <div className="space-y-2">
-                        {q.options.map((opt) => {
-                          const checked = entry.selectedOptions[0] === opt;
-                          return (
-                            <label
-                              key={opt}
-                              className={cn(
-                                'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] transition',
-                                checked
-                                  ? 'border-ink bg-tray/60 font-medium text-ink'
-                                  : 'border-line bg-white text-ink hover:bg-tray/30'
-                              )}
-                            >
-                              <input
-                                type="radio"
-                                name={`q-${q.id}`}
-                                checked={checked}
-                                onChange={() =>
-                                  updateAnswer(q.id, { selectedOptions: [opt] })
-                                }
-                                className="h-4 w-4 accent-ink"
-                              />
-                              <span>{opt}</span>
-                            </label>
-                          );
-                        })}
+              <div className="border-t border-[#C5CEC8] pt-5">
+                <label
+                  htmlFor={`${baseId}-extra-note`}
+                  className="block text-[14px] font-semibold text-[#16263A]"
+                >
+                  Anything else you&apos;d like to add?
+                </label>
+                <p className="mt-1 text-[13px] text-[#5B6B7A]">
+                  Optional notes, new requirements, or changes you have in mind.
+                </p>
+                <textarea
+                  id={`${baseId}-extra-note`}
+                  rows={3}
+                  value={extraNote}
+                  onChange={(e) => setExtraNote(e.target.value)}
+                  placeholder="Share any additional context…"
+                  className="mt-3 w-full rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2.5 font-literata text-[14.5px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                />
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 border-l-2 border-[#16263A] pl-3 text-[13px] font-medium text-[#16263A]"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 text-[#16263A]" aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <div className="flex justify-end border-t border-[#C5CEC8] pt-5">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 rounded-[4px] bg-[#16263A] px-5 py-2.5 text-[13px] font-semibold text-[#F1F4F1] transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{submitting ? 'Submitting…' : 'Submit answers'}</span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              {/* 4. Summary paragraph */}
+              {summaryText && (
+                <p className="mt-7 w-full max-w-[65ch] font-literata text-[16.5px] leading-[1.68] text-[#16263A]">
+                  {summaryText}
+                </p>
+              )}
+
+              {/* Builder note if present */}
+              {effectiveBrief?.noteToClient && (
+                <div className="mt-5 w-full max-w-[65ch] border-l-2 border-[#16263A] pl-3.5 font-literata text-[14.5px] leading-[1.6] text-[#16263A]">
+                  <span className="font-bricolage text-[13px] font-medium text-[#5B6B7A]">
+                    Note from builder:{' '}
+                  </span>
+                  {effectiveBrief.noteToClient}
+                </div>
+              )}
+
+              {/* 5. Brief sections as definition list */}
+              {briefSections.length > 0 && (
+                <dl className="mt-8 border-t border-[#C5CEC8]">
+                  {briefSections.map((section) => {
+                    const label = normalizeSectionHeading(section.heading);
+                    const mutedItems = isNotIncludedHeading(section.heading);
+
+                    return (
+                      <div
+                        key={section.heading}
+                        className="grid grid-cols-1 gap-y-2 border-b border-[#C5CEC8] py-8 sm:grid-cols-[132px_1fr] sm:gap-x-6"
+                      >
+                        <dt className="font-bricolage text-[13px] font-semibold text-[#16263A]">
+                          {label}
+                        </dt>
+                        <dd className="min-w-0">
+                          <ul className="space-y-2">
+                            {section.items.map((item, idx) => (
+                              <li
+                                key={idx}
+                                className={cn(
+                                  'font-literata text-[15px] leading-[1.6]',
+                                  mutedItems ? 'text-[#5B6B7A]' : 'text-[#16263A]'
+                                )}
+                              >
+                                {item.text}
+                              </li>
+                            ))}
+                          </ul>
+                        </dd>
                       </div>
-                    )}
+                    );
+                  })}
+                </dl>
+              )}
 
-                    {q.answer_type === 'multi_choice' && q.options.length > 0 && (
-                      <div className="space-y-2">
-                        {q.options.map((opt) => {
-                          const checked = entry.selectedOptions.includes(opt);
-                          return (
-                            <label
-                              key={opt}
-                              className={cn(
-                                'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-[13px] transition',
-                                checked
-                                  ? 'border-ink bg-tray/60 font-medium text-ink'
-                                  : 'border-line bg-white text-ink hover:bg-tray/30'
-                              )}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleMultiOption(q.id, opt)}
-                                className="h-4 w-4 accent-ink"
-                              />
-                              <span>{opt}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
+              {briefResultMessage && (
+                <div
+                  role="status"
+                  className="mt-6 flex items-center gap-2 border-l-2 border-[#2B3FD6] pl-3.5 text-[13px] font-medium text-[#16263A]"
+                >
+                  <Check className="h-4 w-4 shrink-0 text-[#2B3FD6]" aria-hidden="true" />
+                  <span>{briefResultMessage}</span>
+                </div>
+              )}
 
-                    <textarea
-                      rows={q.answer_type === 'text' ? 3 : 2}
-                      value={entry.answerText}
-                      onChange={(e) =>
-                        updateAnswer(q.id, { answerText: e.target.value })
-                      }
-                      placeholder={
-                        q.answer_type === 'text'
-                          ? 'Type your answer…'
-                          : 'Optional details or notes…'
-                      }
-                      className="w-full rounded-xl border border-line bg-tray/35 px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-ink"
-                    />
+              {/* Interactive approval actions when awaiting client */}
+              {effectiveBrief?.status === 'awaiting_client' && (
+                <section
+                  aria-label="Brief decision"
+                  className="mt-6 space-y-4 border-t border-[#16263A] pt-5"
+                >
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={briefBusy}
+                      aria-pressed={briefAction === 'approve'}
+                      onClick={() => {
+                        setBriefAction('approve');
+                        setBriefError(null);
+                      }}
+                      className={cn(
+                        'rounded-[4px] px-4 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6] disabled:opacity-50',
+                        briefAction === 'approve'
+                          ? 'bg-[#2B3FD6] text-[#F1F4F1]'
+                          : 'bg-[#16263A] text-[#F1F4F1] hover:opacity-90'
+                      )}
+                    >
+                      Approve brief
+                    </button>
+                    <button
+                      type="button"
+                      disabled={briefBusy}
+                      aria-pressed={briefAction === 'request_changes'}
+                      onClick={() => {
+                        setBriefAction('request_changes');
+                        setFeedbackText('');
+                        setBriefError(null);
+                      }}
+                      className={cn(
+                        'rounded-[4px] border px-4 py-2 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6] disabled:opacity-50',
+                        briefAction === 'request_changes'
+                          ? 'border-[#16263A] bg-[#16263A]/5 text-[#16263A]'
+                          : 'border-[#C5CEC8] text-[#16263A] hover:border-[#16263A]'
+                      )}
+                    >
+                      Suggest changes
+                    </button>
+                    <button
+                      type="button"
+                      disabled={briefBusy}
+                      aria-pressed={briefAction === 'reject'}
+                      onClick={() => {
+                        setBriefAction('reject');
+                        setFeedbackText('');
+                        setBriefError(null);
+                      }}
+                      className={cn(
+                        'rounded-[4px] border px-4 py-2 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6] disabled:opacity-50',
+                        briefAction === 'reject'
+                          ? 'border-[#16263A] bg-[#16263A]/5 text-[#16263A]'
+                          : 'border-[#C5CEC8] text-[#5B6B7A] hover:border-[#16263A] hover:text-[#16263A]'
+                      )}
+                    >
+                      Reject
+                    </button>
+                  </div>
 
-                    <div>
-                      <label className="mb-1 block text-[11px] font-medium text-muted">
-                        Reference links (optional, http/https)
+                  {briefAction === 'approve' && (
+                    <form
+                      onSubmit={(e) => void handleApproveBrief(e)}
+                      className="space-y-3 border-t border-[#C5CEC8] pt-4"
+                    >
+                      <label
+                        htmlFor={`${baseId}-approve-name`}
+                        className="block text-[13px] font-medium text-[#16263A]"
+                      >
+                        Your full name to confirm approval
                       </label>
                       <input
+                        id={`${baseId}-approve-name`}
                         type="text"
-                        value={entry.urlsText}
-                        onChange={(e) =>
-                          updateAnswer(q.id, { urlsText: e.target.value })
-                        }
-                        placeholder="https://example.com"
-                        className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[12px] text-ink outline-none focus:border-ink"
+                        required
+                        value={clientName}
+                        onChange={(e) => setClientName(e.target.value)}
+                        placeholder="e.g. Asha Mehta"
+                        className="w-full max-w-[360px] rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2 text-[14px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
                       />
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
-
-            <Card className="p-5">
-              <label className="block text-[13px] font-semibold text-ink">
-                Anything else you&apos;d like to add?
-              </label>
-              <p className="mt-1 text-[11px] text-muted">
-                Optional notes, new requirements, or changes you have in mind.
-              </p>
-              <textarea
-                rows={3}
-                value={extraNote}
-                onChange={(e) => setExtraNote(e.target.value)}
-                placeholder="Share any additional context…"
-                className="mt-3 w-full rounded-xl border border-line bg-tray/35 px-3.5 py-2.5 text-[13px] text-ink outline-none focus:border-ink"
-              />
-            </Card>
-
-            {error && (
-              <div
-                role="alert"
-                className="flex items-center gap-2 rounded-2xl border border-line bg-white px-4 py-3 text-[12px] text-ink"
-              >
-                <AlertCircle className="h-4 w-4 shrink-0 text-muted" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-2.5 text-[13px] font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span>{submitting ? 'Submitting…' : 'Submit answers'}</span>
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="space-y-4">
-            {/* Live status card */}
-            <Card className="flex items-start gap-3 p-5">
-              <Clock className="mt-0.5 h-5 w-5 shrink-0 text-muted" />
-              <div className="min-w-0 flex-1">
-                <h2 className="text-[14px] font-semibold text-ink">
-                  {activity.title}
-                </h2>
-                <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                  {activity.body}
-                </p>
-              </div>
-            </Card>
-
-            {/* Final brief view (when shared / awaiting_client / final) */}
-            {effectiveBrief ? (
-              <Card className="space-y-5 p-6">
-                <div className="border-b border-line pb-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="font-display text-[18px] font-semibold text-ink">
-                      {effectiveBrief.title}
-                    </h2>
-                    <span className="rounded-full bg-tray px-2.5 py-0.5 text-[11px] font-medium text-muted">
-                      v{effectiveBrief.version}
-                    </span>
-                  </div>
-                  {effectiveBrief.summary && (
-                    <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
-                      {effectiveBrief.summary}
-                    </p>
-                  )}
-                  {effectiveBrief.noteToClient && (
-                    <div className="mt-3 rounded-xl border border-line bg-tray/50 px-3.5 py-2.5 text-[12px] text-ink">
-                      <span className="font-medium text-muted">Note from builder: </span>
-                      {effectiveBrief.noteToClient}
-                    </div>
-                  )}
-                </div>
-                {effectiveBrief.sections.map((section) => (
-                  <section key={section.heading} className="space-y-2">
-                    <h3 className="text-[13px] font-semibold text-ink">
-                      {section.heading}
-                    </h3>
-                    <ul className="space-y-1.5">
-                      {section.items.map((item, idx) => (
-                        <li
-                          key={idx}
-                          className="rounded-xl bg-tray/50 px-3.5 py-2.5 text-[13px] text-ink"
-                        >
-                          {item.text}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-
-                {briefResultMessage && (
-                  <div className="flex items-center gap-2 rounded-2xl border border-line bg-tray/60 px-4 py-3 text-[12px] font-medium text-ink">
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#37694b]" />
-                    <span>{briefResultMessage}</span>
-                  </div>
-                )}
-
-                {effectiveBrief.status === 'awaiting_client' && (
-                  <div className="space-y-4 border-t border-line pt-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={briefBusy}
-                        onClick={() => {
-                          setBriefAction('approve');
-                          setBriefError(null);
-                        }}
-                        className={cn(
-                          'rounded-full px-4 py-2 text-[12px] font-semibold transition',
-                          briefAction === 'approve'
-                            ? 'bg-ink text-white'
-                            : 'bg-ink text-white hover:opacity-90'
-                        )}
-                      >
-                        Approve brief
-                      </button>
-                      <button
-                        type="button"
-                        disabled={briefBusy}
-                        onClick={() => {
-                          setBriefAction('request_changes');
-                          setBriefError(null);
-                        }}
-                        className="rounded-full border border-line bg-white px-4 py-2 text-[12px] font-medium text-ink shadow-pill transition hover:bg-tray"
-                      >
-                        Suggest changes
-                      </button>
-                      <button
-                        type="button"
-                        disabled={briefBusy}
-                        onClick={() => {
-                          setBriefAction('reject');
-                          setBriefError(null);
-                        }}
-                        className="rounded-full border border-line bg-white px-4 py-2 text-[12px] font-medium text-muted transition hover:bg-tray hover:text-ink"
-                      >
-                        Reject
-                      </button>
-                    </div>
-
-                    {briefAction === 'approve' && (
-                      <form
-                        onSubmit={(e) => void handleApproveBrief(e)}
-                        className="space-y-3 rounded-2xl border border-line bg-tray/40 p-4"
-                      >
-                        <label className="block text-[12px] font-medium text-ink">
-                          Your full name to confirm approval
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={clientName}
-                          onChange={(e) => setClientName(e.target.value)}
-                          placeholder="e.g. Asha Mehta"
-                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[13px] text-ink outline-none focus:border-ink"
-                        />
-                        {briefError && (
-                          <p role="alert" className="text-[12px] text-ink">
-                            {briefError}
-                          </p>
-                        )}
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="submit"
-                            disabled={briefBusy || !clientName.trim()}
-                            className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
-                          >
-                            {briefBusy ? 'Approving…' : 'Confirm approval'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={briefBusy}
-                            onClick={() => setBriefAction(null)}
-                            className="rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-muted"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
-                    )}
-
-                    {briefAction === 'request_changes' && (
-                      <form
-                        onSubmit={(e) => void handleRequestChanges(e)}
-                        className="space-y-3 rounded-2xl border border-line bg-tray/40 p-4"
-                      >
-                        <label className="block text-[12px] font-medium text-ink">
-                          What changes would you like?
-                        </label>
-                        <textarea
-                          required
-                          rows={3}
-                          value={feedbackText}
-                          onChange={(e) => setFeedbackText(e.target.value)}
-                          placeholder="Describe the updates needed…"
-                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[13px] text-ink outline-none focus:border-ink"
-                        />
-                        <input
-                          type="text"
-                          value={clientName}
-                          onChange={(e) => setClientName(e.target.value)}
-                          placeholder="Your name (optional)"
-                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[12px] text-ink outline-none focus:border-ink"
-                        />
-                        {briefError && (
-                          <p role="alert" className="text-[12px] text-ink">
-                            {briefError}
-                          </p>
-                        )}
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="submit"
-                            disabled={briefBusy || !feedbackText.trim()}
-                            className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
-                          >
-                            {briefBusy ? 'Sending…' : 'Send change request'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={briefBusy}
-                            onClick={() => setBriefAction(null)}
-                            className="rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-muted"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
-                    )}
-
-                    {briefAction === 'reject' && (
-                      <form
-                        onSubmit={(e) => void handleRejectBrief(e)}
-                        className="space-y-3 rounded-2xl border border-line bg-tray/40 p-4"
-                      >
-                        <label className="block text-[12px] font-medium text-ink">
-                          Reason for rejecting (optional)
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={feedbackText}
-                          onChange={(e) => setFeedbackText(e.target.value)}
-                          placeholder="Share why you are rejecting this version…"
-                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[13px] text-ink outline-none focus:border-ink"
-                        />
-                        <input
-                          type="text"
-                          value={clientName}
-                          onChange={(e) => setClientName(e.target.value)}
-                          placeholder="Your name (optional)"
-                          className="w-full rounded-xl border border-line bg-white px-3.5 py-2 text-[12px] text-ink outline-none focus:border-ink"
-                        />
-                        {briefError && (
-                          <p role="alert" className="text-[12px] text-ink">
-                            {briefError}
-                          </p>
-                        )}
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="submit"
-                            disabled={briefBusy}
-                            className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
-                          >
-                            {briefBusy ? 'Submitting…' : 'Confirm reject'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={briefBusy}
-                            onClick={() => setBriefAction(null)}
-                            className="rounded-full border border-line bg-white px-3.5 py-2 text-[12px] font-medium text-muted"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                  </div>
-                )}
-
-                {effectiveBrief.status === 'shared' && (
-                  <div className="space-y-3 border-t border-line pt-4">
-                    <form
-                      onSubmit={(e) => void handleRequestChanges(e)}
-                      className="space-y-2.5"
-                    >
-                      <label className="block text-[12px] font-medium text-ink">
-                        Suggest changes or leave feedback on this draft
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={feedbackText}
-                        onChange={(e) => setFeedbackText(e.target.value)}
-                        placeholder="Share feedback with the builder…"
-                        className="w-full rounded-xl border border-line bg-tray/35 px-3.5 py-2 text-[13px] text-ink outline-none focus:border-ink"
-                      />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="text"
-                          value={clientName}
-                          onChange={(e) => setClientName(e.target.value)}
-                          placeholder="Your name (optional)"
-                          className="min-w-[180px] flex-1 rounded-xl border border-line bg-white px-3.5 py-2 text-[12px] text-ink outline-none focus:border-ink"
-                        />
-                        <button
-                          type="submit"
-                          disabled={briefBusy || !feedbackText.trim()}
-                          className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
-                        >
-                          {briefBusy ? 'Sending…' : 'Send feedback'}
-                        </button>
-                      </div>
                       {briefError && (
-                        <p role="alert" className="text-[12px] text-ink">
+                        <p role="alert" className="text-[13px] font-medium text-[#16263A]">
                           {briefError}
                         </p>
                       )}
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="submit"
+                          disabled={briefBusy || !clientName.trim()}
+                          className="rounded-[4px] bg-[#2B3FD6] px-4 py-2 text-[13px] font-semibold text-[#F1F4F1] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        >
+                          {briefBusy ? 'Approving…' : 'Confirm approval'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={briefBusy}
+                          onClick={() => setBriefAction(null)}
+                          className="rounded-[4px] border border-[#C5CEC8] px-3.5 py-2 text-[13px] font-medium text-[#5B6B7A] hover:border-[#16263A] hover:text-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </form>
-                  </div>
-                )}
-              </Card>
-            ) : (
-              /* Read-only current project scope while builder is reconciling / updating */
-              (projectOverview || activeItems.length > 0 || outOfScopeItems.length > 0) && (
-                <Card className="space-y-4 p-6">
-                  <h2 className="font-display text-[16px] font-semibold text-ink">
-                    Current project brief (read-only)
-                  </h2>
-                  {projectOverview && (
-                    <p className="rounded-xl bg-tray/60 px-4 py-3 text-[13px] leading-relaxed text-ink">
-                      {projectOverview}
-                    </p>
                   )}
-                  {activeItems.length > 0 && (
-                    <section className="space-y-2">
-                      <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted">
-                        Scope &amp; requirements
-                      </h3>
-                      <ul className="space-y-1.5">
-                        {activeItems.map((desc, idx) => (
-                          <li
-                            key={idx}
-                            className="rounded-xl border border-line bg-white px-3.5 py-2.5 text-[13px] text-ink"
-                          >
-                            {desc}
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-                  {outOfScopeItems.length > 0 && (
-                    <section className="space-y-2 pt-2">
-                      <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted">
-                        Out of scope
-                      </h3>
-                      <ul className="space-y-1.5">
-                        {outOfScopeItems.map((desc, idx) => (
-                          <li
-                            key={idx}
-                            className="rounded-xl bg-tray/40 px-3.5 py-2 text-[12px] text-muted"
-                          >
-                            {desc}
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-                </Card>
-              )
-            )}
 
-            {/* Read-only summary of the client's submitted answers */}
-            {latestAnsweredRound && latestAnsweredRound.items.length > 0 && (
-              <Card className="space-y-3 p-6">
-                <div className="flex items-center justify-between border-b border-line pb-2.5">
-                  <h2 className="text-[13px] font-semibold text-ink">
-                    Your submitted answers · Round {latestAnsweredRound.round_no}
-                  </h2>
-                  <span className="rounded-full bg-tray px-2.5 py-0.5 text-[10px] font-medium text-muted">
-                    Read-only
-                  </span>
-                </div>
-                <div className="space-y-3">
-                  {latestAnsweredRound.items.map((item, idx) => (
-                    <div key={idx} className="space-y-1 border-b border-line/60 pb-2.5 last:border-b-0 last:pb-0">
-                      <p className="text-[12px] font-medium text-muted">
-                        {item.question}
-                      </p>
-                      {item.selectedOptions.length > 0 && (
-                        <p className="text-[13px] text-ink">
-                          {item.selectedOptions.join('; ')}
+                  {briefAction === 'request_changes' && (
+                    <form
+                      onSubmit={(e) => void handleRequestChanges(e)}
+                      className="space-y-3 border-t border-[#C5CEC8] pt-4"
+                    >
+                      <label
+                        htmlFor={`${baseId}-changes-text`}
+                        className="block text-[13px] font-medium text-[#16263A]"
+                      >
+                        What changes would you like?
+                      </label>
+                      <textarea
+                        id={`${baseId}-changes-text`}
+                        required
+                        rows={3}
+                        value={feedbackText}
+                        onChange={(e) => setFeedbackText(e.target.value)}
+                        placeholder="Describe the updates needed…"
+                        className="w-full rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2 font-literata text-[14.5px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                      />
+                      <div>
+                        <label
+                          htmlFor={`${baseId}-changes-name`}
+                          className="mb-1 block text-[12px] font-medium text-[#5B6B7A]"
+                        >
+                          Your name (optional)
+                        </label>
+                        <input
+                          id={`${baseId}-changes-name`}
+                          type="text"
+                          value={clientName}
+                          onChange={(e) => setClientName(e.target.value)}
+                          placeholder="Your name (optional)"
+                          className="w-full max-w-[360px] rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2 text-[13px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        />
+                      </div>
+                      {briefError && (
+                        <p role="alert" className="text-[13px] font-medium text-[#16263A]">
+                          {briefError}
                         </p>
                       )}
-                      {item.answerText && (
-                        <p className="whitespace-pre-wrap text-[13px] text-ink">
-                          {item.answerText}
-                        </p>
-                      )}
-                      {item.referenceUrls.length > 0 && (
-                        <p className="text-[12px] text-muted">
-                          {item.referenceUrls.join(', ')}
-                        </p>
-                      )}
-                      {!item.answerText && item.selectedOptions.length === 0 && (
-                        <p className="text-[12px] italic text-muted">No answer provided</p>
-                      )}
-                    </div>
-                  ))}
-                  {latestAnsweredRound.extraNote && (
-                    <div className="space-y-1 pt-1">
-                      <p className="text-[12px] font-medium text-muted">
-                        Additional note
-                      </p>
-                      <p className="whitespace-pre-wrap text-[13px] text-ink">
-                        {latestAnsweredRound.extraNote}
-                      </p>
-                    </div>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="submit"
+                          disabled={briefBusy || !feedbackText.trim()}
+                          className="rounded-[4px] bg-[#16263A] px-4 py-2 text-[13px] font-semibold text-[#F1F4F1] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        >
+                          {briefBusy ? 'Sending…' : 'Send change request'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={briefBusy}
+                          onClick={() => setBriefAction(null)}
+                          className="rounded-[4px] border border-[#C5CEC8] px-3.5 py-2 text-[13px] font-medium text-[#5B6B7A] hover:border-[#16263A] hover:text-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
                   )}
-                </div>
-              </Card>
-            )}
+
+                  {briefAction === 'reject' && (
+                    <form
+                      onSubmit={(e) => void handleRejectBrief(e)}
+                      className="space-y-3 border-t border-[#C5CEC8] pt-4"
+                    >
+                      <label
+                        htmlFor={`${baseId}-reject-reason`}
+                        className="block text-[13px] font-medium text-[#16263A]"
+                      >
+                        Reason for rejecting (optional)
+                      </label>
+                      <textarea
+                        id={`${baseId}-reject-reason`}
+                        rows={2}
+                        value={feedbackText}
+                        onChange={(e) => setFeedbackText(e.target.value)}
+                        placeholder="Share why you are rejecting this version…"
+                        className="w-full rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2 font-literata text-[14.5px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                      />
+                      <div>
+                        <label
+                          htmlFor={`${baseId}-reject-name`}
+                          className="mb-1 block text-[12px] font-medium text-[#5B6B7A]"
+                        >
+                          Your name (optional)
+                        </label>
+                        <input
+                          id={`${baseId}-reject-name`}
+                          type="text"
+                          value={clientName}
+                          onChange={(e) => setClientName(e.target.value)}
+                          placeholder="Your name (optional)"
+                          className="w-full max-w-[360px] rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2 text-[13px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        />
+                      </div>
+                      {briefError && (
+                        <p role="alert" className="text-[13px] font-medium text-[#16263A]">
+                          {briefError}
+                        </p>
+                      )}
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="submit"
+                          disabled={briefBusy}
+                          className="rounded-[4px] bg-[#16263A] px-4 py-2 text-[13px] font-semibold text-[#F1F4F1] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        >
+                          {briefBusy ? 'Submitting…' : 'Confirm reject'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={briefBusy}
+                          onClick={() => setBriefAction(null)}
+                          className="rounded-[4px] border border-[#C5CEC8] px-3.5 py-2 text-[13px] font-medium text-[#5B6B7A] hover:border-[#16263A] hover:text-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </section>
+              )}
+
+              {/* Shared draft feedback form */}
+              {effectiveBrief?.status === 'shared' && (
+                <section
+                  aria-label="Draft feedback"
+                  className="mt-6 border-t border-[#16263A] pt-5"
+                >
+                  <form
+                    onSubmit={(e) => void handleRequestChanges(e)}
+                    className="space-y-3"
+                  >
+                    <label
+                      htmlFor={`${baseId}-shared-feedback`}
+                      className="block text-[13px] font-medium text-[#16263A]"
+                    >
+                      Suggest changes or leave feedback on this draft
+                    </label>
+                    <textarea
+                      id={`${baseId}-shared-feedback`}
+                      rows={2}
+                      value={feedbackText}
+                      onChange={(e) => setFeedbackText(e.target.value)}
+                      placeholder="Share feedback with the builder…"
+                      className="w-full rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2 font-literata text-[14.5px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                    />
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <input
+                        aria-label="Your name (optional)"
+                        type="text"
+                        value={clientName}
+                        onChange={(e) => setClientName(e.target.value)}
+                        placeholder="Your name (optional)"
+                        className="min-w-[180px] flex-1 rounded-[4px] border border-[#C5CEC8] bg-transparent px-3.5 py-2 text-[13px] text-[#16263A] placeholder:text-[#5B6B7A] focus-visible:border-[#16263A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={briefBusy || !feedbackText.trim()}
+                        className="rounded-[4px] bg-[#16263A] px-4 py-2 text-[13px] font-semibold text-[#F1F4F1] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3FD6]"
+                      >
+                        {briefBusy ? 'Sending…' : 'Send feedback'}
+                      </button>
+                    </div>
+                    {briefError && (
+                      <p role="alert" className="text-[13px] font-medium text-[#16263A]">
+                        {briefError}
+                      </p>
+                    )}
+                  </form>
+                </section>
+              )}
+
+              {/* 6. Your answers (read-only) */}
+              {latestAnsweredRound && latestAnsweredRound.items.length > 0 && (
+                <section aria-label="Your answers" className="mt-10">
+                  <div className="flex items-center justify-between gap-4 border-t border-[#16263A] pt-3">
+                    <h2 className="text-[15px] font-semibold text-[#16263A]">
+                      Your answers
+                    </h2>
+                    <span className="flex items-center gap-1.5 text-[13px] text-[#5B6B7A]">
+                      <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Round {latestAnsweredRound.round_no}, read-only</span>
+                    </span>
+                  </div>
+
+                  <div className="mt-5 space-y-6">
+                    {latestAnsweredRound.items.map((item, idx) => (
+                      <div key={idx} className="w-full">
+                        <p className="text-[13px] font-medium text-[#5B6B7A]">
+                          {item.question}
+                        </p>
+                        <div className="mt-1.5 space-y-1.5 border-l-2 border-[#2B3FD6] pl-3.5 font-literata text-[15px] leading-[1.6] text-[#16263A]">
+                          {item.selectedOptions.length > 0 && (
+                            <p>{item.selectedOptions.join('; ')}</p>
+                          )}
+                          {item.answerText && (
+                            <p className="whitespace-pre-wrap">{item.answerText}</p>
+                          )}
+                          {item.referenceUrls.length > 0 && (
+                            <p className="text-[13.5px] text-[#5B6B7A]">
+                              {item.referenceUrls.join(', ')}
+                            </p>
+                          )}
+                          {!item.answerText && item.selectedOptions.length === 0 && (
+                            <p className="italic text-[#5B6B7A]">
+                              No answer provided
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+
+                    {latestAnsweredRound.extraNote && (
+                      <div className="w-full">
+                        <p className="text-[13px] font-medium text-[#5B6B7A]">
+                          Additional note
+                        </p>
+                        <div className="mt-1.5 border-l-2 border-[#2B3FD6] pl-3.5 font-literata text-[15px] leading-[1.6] text-[#16263A]">
+                          <p className="whitespace-pre-wrap">
+                            {latestAnsweredRound.extraNote}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
           </div>
-        )}
-      </div>
+        </div>
+      </main>
+
+      {/* Right column: Progress rail */}
+      <PortalProgressRail
+        projectStatus={projectStatus}
+        briefStatus={effectiveBrief?.status ?? null}
+        statusLabel={topRightLabel}
+        isOpen={railOpen}
+        onClose={() => setRailWithPersist(false)}
+      />
     </div>
   );
 }

@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import { DM_Sans, Instrument_Serif, Space_Grotesk } from "next/font/google";
+import {
+  Bricolage_Grotesque,
+  DM_Sans,
+  Instrument_Serif,
+  Literata,
+  Space_Grotesk,
+} from "next/font/google";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -24,6 +30,21 @@ const serif = Instrument_Serif({
   display: "swap",
 });
 
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-bricolage",
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+const literata = Literata({
+  subsets: ["latin"],
+  variable: "--font-literata",
+  weight: ["400", "500"],
+  style: ["normal", "italic"],
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "BriefReady",
   description:
@@ -43,7 +64,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${dmSans.variable} ${spaceGrotesk.variable} ${serif.variable}`}
+      className={`${dmSans.variable} ${spaceGrotesk.variable} ${serif.variable} ${bricolage.variable} ${literata.variable}`}
     >
       <body className="font-sans antialiased">{children}</body>
     </html>

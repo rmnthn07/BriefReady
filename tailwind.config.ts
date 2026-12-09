@@ -21,6 +21,8 @@ const config: Config = {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
         display: ["var(--font-display)", "system-ui", "sans-serif"],
         serif: ["var(--font-serif)", "Georgia", "serif"],
+        bricolage: ["var(--font-bricolage)", "system-ui", "sans-serif"],
+        literata: ["var(--font-literata)", "Georgia", "serif"],
       },
       boxShadow: {
         card: "0 1px 0 rgba(255,255,255,.9) inset, 0 10px 28px -14px rgba(40,40,30,.14)",
