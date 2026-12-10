@@ -1,5 +1,3 @@
-<div align="center">
-
 # BriefReady
 
 **Turn messy, vague client messages into evidence-backed, mutually approved project briefs before development starts.**
@@ -16,8 +14,6 @@ BriefReady is an AI-assisted project scoping and client alignment platform for s
 [![Live Demo](https://img.shields.io/badge/Demo-Live_on_Vercel-000000?style=flat-square&logo=vercel&logoColor=white)](https://brief-ready-x-man.vercel.app/)
 
 [Live App](https://brief-ready-x-man.vercel.app/) · [Demo Login](#judge--demo-login) · [Architecture](#architecture) · [Installation](#installation) · [API Reference](#api-reference)
-
-</div>
 
 ---
 
